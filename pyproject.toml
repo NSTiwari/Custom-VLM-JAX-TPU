@@ -13,7 +13,8 @@ dependencies = [
     # code relies on (combine_masks/make_causal_mask/dot_product_attention_weights) are
     # still present in current flax, so a modern jax/flax/optax is used here instead.
     "jax",
-    "flax",
+    # Flax before 0.12.9 calls jax.core.get_opaque_trace_state, which JAX removed in 0.11.0.
+    "flax>=0.12.9",
     "optax",
     # flax unconditionally depends on orbax-checkpoint (though this project's
     # own checkpointing code, utils/checkpoint.py, avoids orbax's API and uses
