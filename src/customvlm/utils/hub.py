@@ -90,9 +90,38 @@ def upload_checkpoint(checkpoint_dir, repo_id: str, private: bool = True, info: 
     except HfHubHTTPError as exc:
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status in (401, 403):
-            raise PermissionError(NO_WRITE_ACCESS) from None
+            raise PermissionError(_why_upload_refused(token, repo_id, exc)) from None
         raise
     return f"https://huggingface.co/{repo_id}"
+
+
+def _why_upload_refused(token: str, repo_id: str, exc: Exception) -> str:
+    """Works out why Hugging Face refused an upload, so the error names the actual cause."""
+    namespace = repo_id.split("/")[0]
+    try:
+        from huggingface_hub import HfApi
+
+        who = HfApi(token=token).whoami()
+    except Exception:
+        return "Hugging Face does not accept this token (invalid or expired). Create a new token with the Write role, update the Colab secret and run the token cell again."
+
+    owner = who.get("name")
+    orgs = [o.get("name") for o in who.get("orgs") or []]
+    if namespace != owner and namespace not in orgs:
+        return (
+            f"The repo name starts with '{namespace}', but this token belongs to '{owner}'. "
+            f"Set HF_USER to '{owner}' in the configuration cell and run the upload again."
+        )
+    access = (who.get("auth") or {}).get("accessToken") or {}
+    if access.get("fineGrained"):
+        return (
+            "This is a fine-grained token without enough permission. In the token's settings, under your own "
+            "namespace, tick 'Write access to contents/settings of all repos' and 'Create new repos'. "
+            "Or use a token with the plain Write role."
+        )
+    if access.get("role") and access.get("role") != "write":
+        return f"This token has the '{access.get('role')}' role. Create one with the Write role, update the Colab secret and run the token cell again."
+    return f"{NO_WRITE_ACCESS} Hugging Face said: {str(exc).splitlines()[0] if str(exc) else exc}"
 
 
 def download_checkpoint(repo_id: str, pair: str, dest_root: str = "checkpoints", token: str | None = None) -> str:
