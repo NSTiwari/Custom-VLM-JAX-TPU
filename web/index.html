@@ -37,13 +37,14 @@
       var(--bg);
     background-attachment: fixed;
   }
-  .app { max-width: 1360px; margin: 0 auto; padding: 14px 20px; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+  .app { max-width: 1360px; margin: 0 auto; padding: 14px 20px; min-height: 100vh; display: flex; flex-direction: column; }
+  .main { margin: auto 0; }
   .hidden { display: none !important; }
 
-  header { text-align: center; margin-bottom: 14px; }
+  header { text-align: center; margin-bottom: 10px; }
   h1 { font-size: clamp(24px, 3.4vw, 32px); line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 6px; font-weight: 700; }
   .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .tagline { font-size: 13.5px; color: var(--text-2); margin: 0 0 8px; }
+  .tagline { font-size: 13.5px; color: var(--text-2); text-align: center; margin: 10px 0 0; }
   .by { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--text-2); }
   .by img { height: 18px; display: block; }
   .by strong { color: var(--text); font-weight: 600; }
@@ -215,10 +216,10 @@
 
   <header>
     <h1>Build Your Own <span class="grad">VLM</span> on TPU</h1>
-    <div class="tagline">The vision encoder and language model stay frozen; you train the projector between them.</div>
     <div class="by">Made with 🧡 by <img src="google-logo.png" alt="Google logo" onerror="this.style.display='none'"> <strong>Nitin Tiwari</strong></div>
   </header>
 
+  <div class="main">
   <div class="toolbar">
     <div class="tabs">
       <div class="tab active" id="tab-train" onclick="setMode('train')">Train</div>
@@ -342,6 +343,9 @@
     <span class="msg" id="nav-msg"></span>
     <button class="nav-btn next" id="next" onclick="next()">Next</button>
   </div>
+  </div>
+
+  <div class="tagline">The vision encoder and language model stay frozen; you train the projector between them.</div>
 </div>
 
 <script>
