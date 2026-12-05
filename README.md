@@ -40,7 +40,7 @@ To host it, deploy the repo on Vercel as a static site with the root directory s
 |---|---|
 | `clip`, `vit`, `beit` | `gpt2`, `opt`, `llama` (TinyLlama), `gemma` |
 
-Any vision model can be paired with any language model. `dinov2` is registered but doesn't work yet (its patch count doesn't match the image size). Only `vit` + `gpt2` has been tested end to end.
+Any vision model can be paired with any language model. `dinov2` is registered but doesn't work yet (its patch count doesn't match the image size). `vit` + `gpt2` and `vit` + `llama` have been trained and used for captioning end to end. The other pairs share the same code but haven't been run yet.
 
 ## Command line
 

@@ -366,7 +366,7 @@ const LANGUAGE = [
   { id: "llama", name: "TinyLlama", sub: "TinyLlama/TinyLlama-1.1B-Chat-v1.0", batch: 4 },
   { id: "gemma", name: "Gemma", sub: "google/gemma-2b", batch: 2, gated: true },
 ];
-const TESTED = new Set(["vit_gpt2"]);  // pairs that have been trained end to end
+const TESTED = new Set(["vit_gpt2", "vit_llama"]);  // pairs that have been trained end to end
 
 const FLOWS = {
   train: [["model", "Model"], ["data", "Dataset"], ["training", "Training"], ["notebook", "Notebook"]],
