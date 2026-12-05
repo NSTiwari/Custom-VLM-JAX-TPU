@@ -68,7 +68,26 @@ Weights for this pair: [`NSTiwari/vit-llama-tpu`](https://huggingface.co/NSTiwar
 | `llama` | `TinyLlama/TinyLlama-1.1B-Chat-v1.0` |
 | `gemma` | `google/gemma-2b` (gated) |
 
-Any vision model can be paired with any language model. `vit` + `gpt2`, `vit` + `llama` and `clip` + `gpt2` have been trained and used for captioning end to end; `clip` + `gpt2` gives less detailed captions than `vit` + `llama`. The other pairs share the same code path but haven't been run. `dinov2` is registered but does not work yet (its patch count does not match the image size), and SigLIP is not supported because `transformers` never had a Flax version of it.
+Any vision model can be paired with any language model; the table below tracks which pairs have actually been run. `dinov2` is registered but does not work yet (its patch count does not match the image size), and SigLIP is not supported because `transformers` never had a Flax version of it.
+
+### Tested pairs
+
+A pair counts as tested when it trains with the recipe above and its captions name the right subject on a few held-out photos. The weights column links to the trained projector on Hugging Face where it has been uploaded. The table is updated as each pair is run.
+
+| Vision | Language | Status | Weights | Notes |
+|---|---|---|---|---|
+| `vit` | `gpt2` | tested | not uploaded yet | |
+| `vit` | `llama` | tested | [`vit-llama-tpu`](https://huggingface.co/NSTiwari/vit-llama-tpu) | most detailed captions so far |
+| `vit` | `opt` | untested | | |
+| `vit` | `gemma` | untested | | gated model |
+| `clip` | `gpt2` | tested | [`clip-gpt2-tpu`](https://huggingface.co/NSTiwari/clip-gpt2-tpu) | less detailed than `vit` + `llama` |
+| `clip` | `llama` | untested | | |
+| `clip` | `opt` | untested | | |
+| `clip` | `gemma` | untested | | gated model |
+| `beit` | `gpt2` | untested | | |
+| `beit` | `llama` | untested | | |
+| `beit` | `opt` | untested | | |
+| `beit` | `gemma` | untested | | gated model |
 
 ## Reproduce
 
