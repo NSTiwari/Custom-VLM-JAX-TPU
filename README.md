@@ -68,7 +68,7 @@ Weights for this pair: [`NSTiwari/vit-llama-tpu`](https://huggingface.co/NSTiwar
 | `llama` | `TinyLlama/TinyLlama-1.1B-Chat-v1.0` |
 | `gemma` | `google/gemma-2b` (gated) |
 
-Any vision model can be paired with any language model. `vit` + `gpt2` and `vit` + `llama` have been trained and used for captioning end to end. The other pairs share the same code path but haven't been run. `dinov2` is registered but does not work yet (its patch count does not match the image size), and SigLIP is not supported because `transformers` never had a Flax version of it.
+Any vision model can be paired with any language model. `vit` + `gpt2`, `vit` + `llama` and `clip` + `gpt2` have been trained and used for captioning end to end; `clip` + `gpt2` gives less detailed captions than `vit` + `llama`. The other pairs share the same code path but haven't been run. `dinov2` is registered but does not work yet (its patch count does not match the image size), and SigLIP is not supported because `transformers` never had a Flax version of it.
 
 ## Reproduce
 
