@@ -1,0 +1,41 @@
+[project]
+name = "customvlm"
+version = "0.1.0"
+description = "A pluggable LLaVA-style vision-language model connector, trained and served in Flax/JAX on TPU."
+requires-python = ">=3.10"
+dependencies = [
+    # transformers v5 dropped Flax entirely; 4.46.0 is the last release with
+    # FlaxCLIPVisionModel / FlaxViTModel / FlaxDinov2Model / FlaxBeitModel and
+    # FlaxGemmaForCausalLM / FlaxLlamaForCausalLM / FlaxGPT2LMHeadModel / FlaxOPTForCausalLM.
+    "transformers==4.46.0",
+    # transformers==4.46.0's own "flax" extra pins ancient jax/flax (<=0.4.13 / <=0.7.0);
+    # that's only enforced via `transformers[flax]`, and the linen APIs its Flax model
+    # code relies on (combine_masks/make_causal_mask/dot_product_attention_weights) are
+    # still present in current flax, so a modern jax/flax/optax is used here instead.
+    "jax",
+    "flax",
+    "optax",
+    # flax unconditionally depends on orbax-checkpoint (though this project's
+    # own checkpointing code, utils/checkpoint.py, avoids orbax's API and uses
+    # flax.serialization directly -- orbax's tensorstore/ocdbt backend fails
+    # outright on Windows paths). Recent orbax-checkpoint releases also ship a
+    # deeply-nested internal test-fixture tree that overflows Windows' default
+    # 260-char path limit during `pip install` itself, so this pins an older
+    # release that predates that directory (unaffected on macOS/Linux).
+    "orbax-checkpoint<0.6",
+    "datasets",
+    "pillow",
+    "sentencepiece",
+    # CPU-only torch is required transiently by `from_pretrained(..., from_pt=True)`
+    # to load the public PyTorch checkpoints; it is never used at train/inference time.
+    "torch",
+    "safetensors",
+    "pyyaml",
+    "numpy",
+]
+
+[project.optional-dependencies]
+tpu = ["jax[tpu]"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

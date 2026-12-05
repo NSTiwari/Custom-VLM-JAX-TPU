@@ -1,0 +1,53 @@
+# Default config: fully-ungated smoke-test pair (no HF token/license needed).
+# Swap vision_encoder / language_decoder to any of the registered names in
+# src/customvlm/registry.py to change the pluggable pair -- nothing else needs
+# to change, dims are read from the selected models' own configs.
+
+vision_encoder: vit        # one of: clip, vit, dinov2, beit
+language_decoder: gpt2     # one of: gemma, llama, gpt2, opt
+
+max_text_len: 64           # max caption+prompt tokens (excluding image tokens)
+prompt_template: "Caption: "   # text prepended right after the image tokens, before the caption
+
+projector:
+  hidden_dim: 1024
+  dtype: float32
+
+dtype_frozen: bfloat16     # dtype for frozen vision encoder + language decoder params
+
+data:
+  # A no-code, webdataset-format mirror of the standard COCO-captions test set
+  # (real embedded jpg images + one txt caption each) -- avoids the
+  # trust_remote_code / legacy-script issues of the original HuggingFaceM4/COCO
+  # loading script.
+  dataset_name: clip-benchmark/wds_mscoco_captions
+  dataset_config: null
+  split: train              # 30600 images (the "test" split has 5000)
+  image_field: null         # null = auto-detect the image column
+  caption_field: null       # null = auto-detect the caption column
+  streaming: true
+  num_examples: 2000        # how many examples to pull from the stream
+  shuffle_buffer_size: 256  # kept well below num_examples so the first batch doesn't stall waiting to fill a huge buffer
+  seed: 0
+
+train:
+  # Lowered from 16 after a local CPU run OOM'd (~8.5GB single allocation)
+  # backpropagating through both frozen models (ViT + GPT-2, ~210M params
+  # combined) to reach the projector. Bump this back up once running on a
+  # TPU with enough HBM per core (a v3 core's 16GB should comfortably fit 16;
+  # an 8GB v2 core may still need something smaller).
+  batch_size: 8
+  num_epochs: 3
+  learning_rate: 1.0e-4
+  warmup_steps: 50
+  weight_decay: 0.01
+  log_every: 10
+  save_every: 200
+  output_dir: checkpoints/vit_gpt2   # a new folder per pair: checkpoints/{vision}_{language}
+  data_parallel: false     # set true to shard the batch across all visible TPU cores via pmap
+
+generate:
+  max_new_tokens: 32
+  do_sample: false
+  temperature: 1.0
+  no_repeat_ngram_size: 3   # blocks loops like "large, large, large"; 0 disables
