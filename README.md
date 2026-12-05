@@ -2,92 +2,126 @@
 
 The vision encoder and language model stay frozen; you train the projector between them.
 
-Connect a pretrained vision encoder to a pretrained language model and train the projector between them on a Google Colab TPU, in Flax/JAX.
-
-A frozen vision encoder and a frozen language model are joined by a small trainable projector (the LLaVA recipe). Only the projector is trained, on COCO captions (about 30,000 images).
+A LLaVA stage-1 style vision-language model in Flax/JAX. A pretrained vision encoder and a pretrained causal language model are kept frozen in bfloat16, and a small MLP projector that maps image patch embeddings into the language model's embedding space is the only trained component. Training and inference run on a single Colab TPU.
 
 ```
-image -> vision encoder -> projector -> language model -> caption
-          (frozen)        (trained)       (frozen)
+image (224x224)
+  -> vision encoder         frozen, bf16      196 patch embeddings, dim d_v
+  -> MLP projector          trained, fp32     Linear(d_v, 1024) -> GELU -> Linear(1024, d_lm)
+  -> language model         frozen, bf16      causal LM over [image tokens | prompt | caption]
+  -> caption
 ```
 
-![The web app: drag a vision encoder and a language model into place, then download a ready-to-run notebook](docs/screenshot.png)
+## Method
 
-## Run it
+**Sequence layout.** Each example is one fixed-length sequence:
 
-Two notebooks, one for each step. Open one in Colab, choose a TPU runtime and run the cells in order.
+```
+[ image slot x 196 ][ "Caption: " ][ caption tokens ][ EOS ][ padding ]
+```
 
-| Notebook | What it does | |
-|---|---|---|
-| `notebooks/train.ipynb` | Trains the projector for a vision + language pair and can upload the weights to Hugging Face | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NSTiwari/Custom-VLM-JAX-TPU/blob/main/notebooks/train.ipynb) |
-| `notebooks/inference.ipynb` | Loads the weights from Hugging Face and captions your own images | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NSTiwari/Custom-VLM-JAX-TPU/blob/main/notebooks/inference.ipynb) |
+The language model's input embeddings for the 196 image slots are overwritten with the projected patch embeddings (the `[CLS]` token is dropped). The rest of the sequence is ordinary token embeddings. Position ids are sequential across the whole sequence and attention is causal, so text tokens attend to the image and the image slots never attend to text.
 
-**Train:** a form sets the dataset, number of images, the two models, epochs, batch size, learning rate and (optionally) your Hugging Face username for the upload. Tick `UPLOAD_TO_HF` to save the weights. A preview cell shows a few random image and caption pairs from the dataset before you train.
+**Loss.** Token-level cross-entropy with the usual next-token shift, computed only over the caption and EOS positions. Image slots, the prompt and padding are masked out. Gradients flow back through both frozen networks to reach the projector, so memory is dominated by activations of the frozen models rather than by trainable parameters.
 
-**Inference:** set the pair and your Hugging Face username, then caption an image by file name (`IMAGE_NAME`, for an image you uploaded in Colab's Files panel), or leave it empty to pick a file. The model loads once and is not reloaded between images.
+**What is trained.** For ViT-B/16 with TinyLlama (d_v = 768, d_lm = 2048) that is about 2.9M parameters, against roughly 1.2B frozen. With GPT-2 (d_lm = 768) it is about 1.6M. The projector dimensions are read from the two models' own configs, so any vision and language model can be paired without code changes.
 
-Colab deletes its files when the runtime resets, so upload the weights after training. Each trained pair goes to its own Hugging Face repo, named `<username>/<vision>-<language>-tpu` (for example `your-username/clip-gpt2-tpu`), and holds only the weights. The loaded model holds the TPU, so restart the session before training again.
+**Decoding.** Greedy by default, with a no-repeat 3-gram constraint and a 32-token limit. There is no KV cache: each step re-runs the forward pass over the fixed-length padded sequence, so there is a single jit compilation for the whole loop.
 
-## Web app
+## Training recipe
 
-The page in `web/` builds either notebook with your settings filled in. Pick a vision encoder and a language model, set the options, and download the notebook; then upload it in Colab (File → Upload notebook). The Train tab shows a few random image and caption pairs from the chosen dataset (Shuffle for another set), and the Inference tab checks which pairs already have weights on Hugging Face. Everything runs in the browser, and nothing is sent anywhere.
+| | |
+|---|---|
+| Data | `clip-benchmark/wds_mscoco_captions`, 30,000 images, streamed |
+| Captions | one caption per image, sampled at random on each pass (COCO provides five) |
+| Frozen weights | bfloat16 |
+| Projector | float32, hidden size 1024 |
+| Optimizer | AdamW, weight decay 0.01 |
+| Schedule | linear warmup (200 steps) then cosine decay to 0 |
+| Learning rate | 5e-4 |
+| Batch size | 8 (4 for TinyLlama, 2 to 4 for Gemma) |
+| Epochs | 2 |
+| Text length | 64 tokens after the image slots |
 
-To host it, deploy the repo on Vercel as a static site with the root directory set to `web`. To try it locally, run `python -m http.server` in the repo folder and open `http://localhost:8000/web/`.
+The frozen weights are passed into the jitted train step as ordinary arguments instead of being closed over. Closing over them made XLA try to constant-fold ops over about 100M frozen values, which added minutes to compilation. An optional `pmap` path shards the batch across all TPU cores (`train.data_parallel` in `configs/default.yaml`).
+
+Two details turned out to matter. COCO's `txt` field holds all five captions in one string, and training on that joined string made the model write lists of captions and pushed EOS beyond the 64-token limit, so one caption per image is used. A learning rate of 1e-4 on 8,000 images was also too little signal: the projector produced captions that ignored the image.
+
+## Results
+
+Trained with the recipe above, ViT-B/16 + TinyLlama captions held-out photos with captions grounded in the image, for example "A man standing in front of podium" for a conference talk and "A dog with a leash on its neck" for a close-up of a dog. These come from a handful of images checked by hand. There is no quantitative evaluation yet (no CIDEr, BLEU or similar on a held-out set).
+
+Weights for this pair: [`NSTiwari/vit-llama-tpu`](https://huggingface.co/NSTiwari/vit-llama-tpu) (the projector and its AdamW state, about 35 MB; no frozen weights).
 
 ## Supported models
 
-| Vision encoder | Language model |
+| Vision encoder | Checkpoint |
 |---|---|
-| `clip`, `vit`, `beit` | `gpt2`, `opt`, `llama` (TinyLlama), `gemma` |
+| `clip` | `openai/clip-vit-base-patch16` (vision tower) |
+| `vit` | `google/vit-base-patch16-224-in21k` |
+| `beit` | `microsoft/beit-base-patch16-224-pt22k` |
 
-Any vision model can be paired with any language model. `dinov2` is registered but doesn't work yet (its patch count doesn't match the image size). `vit` + `gpt2` and `vit` + `llama` have been trained and used for captioning end to end. The other pairs share the same code but haven't been run yet.
+| Language model | Checkpoint |
+|---|---|
+| `gpt2` | `gpt2` |
+| `opt` | `facebook/opt-125m` |
+| `llama` | `TinyLlama/TinyLlama-1.1B-Chat-v1.0` |
+| `gemma` | `google/gemma-2b` (gated) |
 
-## Command line
+Any vision model can be paired with any language model. `vit` + `gpt2` and `vit` + `llama` have been trained and used for captioning end to end. The other pairs share the same code path but haven't been run. `dinov2` is registered but does not work yet (its patch count does not match the image size), and SigLIP is not supported because `transformers` never had a Flax version of it.
 
-The notebook calls these. Every flag is optional and falls back to `configs/default.yaml`.
+## Reproduce
+
+Two Colab notebooks, each meant for a TPU runtime and run top to bottom:
+
+| Notebook | | |
+|---|---|---|
+| `notebooks/train.ipynb` | Train a pair; optionally upload the projector to `<user>/<vision>-<language>-tpu` | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NSTiwari/Custom-VLM-JAX-TPU/blob/main/notebooks/train.ipynb) |
+| `notebooks/inference.ipynb` | Download the projector from Hugging Face and caption your own images | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NSTiwari/Custom-VLM-JAX-TPU/blob/main/notebooks/inference.ipynb) |
+
+Or from the command line (every flag falls back to `configs/default.yaml`):
 
 ```bash
 pip install -e ".[tpu]"
-python -m customvlm.train --vision clip --language gpt2 \
+python -m customvlm.train --vision vit --language llama \
     --dataset clip-benchmark/wds_mscoco_captions --split train \
-    --num-examples 30000 --epochs 2 --batch-size 8 --learning-rate 5e-4
-python -m customvlm.generate --vision clip --language gpt2 --image your_image.jpg
+    --num-examples 30000 --epochs 2 --batch-size 4 --learning-rate 5e-4
+python -m customvlm.generate --vision vit --language llama --image your_image.jpg
 ```
 
-Image and caption columns are detected automatically, or set them with `--image-field` and `--caption-field`. If training runs out of memory, lower `--batch-size`.
-
-To caption many images from Python without reloading:
+Image and caption columns are detected automatically, or set with `--image-field` and `--caption-field`. If training runs out of memory, lower `--batch-size`. To caption many images without reloading the models:
 
 ```python
 from customvlm.generate import load_captioner
 
-captioner = load_captioner("clip", "gpt2")   # loads once
+captioner = load_captioner("vit", "llama")   # loads once
 captioner("a.jpg")
 captioner("b.jpg")
 ```
 
-## Hugging Face token (Gemma and uploads)
+Colab deletes its files when the runtime resets, so upload the weights after training. The loaded model holds the TPU, so restart the session before training again.
 
-You only need a token to download Gemma or other gated models, to upload your weights, or to load weights from a private repo. In Colab:
+Gemma and uploads need a Hugging Face token. In Colab, add it as a secret named `HF_TOKEN` (key icon in the sidebar, with Notebook access on). A Write-role token is needed to upload, a Read token is enough for gated downloads, and Gemma also requires accepting its license on its model page.
 
-1. Create a token at https://huggingface.co/settings/tokens. To upload, give it write access (the *Write* role). A *Read* token is enough for gated downloads.
-2. Click the key icon (Secrets) in the left sidebar, press **Add new secret**, name it `HF_TOKEN` and paste the token.
-3. Switch on **Notebook access**, then run the token cell in the notebook.
+## Implementation notes
 
-Gemma also needs you to accept its license on its Hugging Face page.
-
-## Notes
-
-- `transformers` is pinned to 4.46.0. Version 5 removed Flax support, and 4.46.0 is the last release with the Flax model classes.
-- The Flax language models don't accept `inputs_embeds`, which the projector needs. `src/customvlm/language/embeds_patch.py` adds it with a thin subclass per model.
-- SigLIP isn't supported because `transformers` has never had a Flax version of it.
-- Checkpoints use `flax.serialization` (plain msgpack) rather than Orbax, which fails on Windows paths.
+- `transformers` is pinned to 4.46.0, the last release with the Flax model classes (version 5 dropped Flax). JAX removed `jax.core.get_opaque_trace_state` in 0.11.0, so Flax must be at least 0.12.9.
+- The Flax language models do not accept `inputs_embeds`, which the projector needs. `src/customvlm/language/embeds_patch.py` adds it with a thin subclass per architecture, reusing the original module setup so the pretrained parameters load unchanged. Gemma's embedding scale (the square root of the hidden size) is applied to token embeddings before merging.
+- Pretrained PyTorch weights are converted to Flax at load time (`from_pt=True`); CPU torch is used only for that.
+- Checkpoints are written with `flax.serialization` (plain msgpack) rather than Orbax, which fails on Windows paths.
 
 ## Layout
 
 ```
-src/customvlm/   registry, model wiring, training, generation
+src/customvlm/   registry, model wiring, data, training, generation
 configs/         default.yaml
 notebooks/       train.ipynb, inference.ipynb
-web/             the notebook builder page
+web/             static page that builds a configured notebook
+docs/            screenshot
 ```
+
+## Notebook builder
+
+`web/` is a static page (no backend) that fills in either notebook's configuration form: drag a vision encoder and a language model into place, set the options and download the notebook, then upload it in Colab. It previews a few image and caption pairs from the chosen dataset and checks which pairs already have weights on Hugging Face. To host it, deploy the repo on Vercel with the root directory set to `web`; to try it locally, run `python -m http.server` in the repo folder and open `http://localhost:8000/web/`.
+
+![The notebook builder: drag a vision encoder and a language model into place](docs/screenshot.png)
