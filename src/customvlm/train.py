@@ -9,6 +9,7 @@ Usage:
 import argparse
 import os
 import time
+from pathlib import Path
 
 import jax
 import jax.numpy as jnp
@@ -104,7 +105,14 @@ def build_optimizer(train_cfg: dict, num_train_steps: int):
 
 
 def load_config(config_path: str) -> dict:
-    with open(config_path) as f:
+    path = Path(config_path)
+    if not path.exists():
+        # The notebook may be running from another folder (for example after a session restart), so fall back
+        # to the config that ships with the repository.
+        shipped = Path(__file__).resolve().parents[2] / config_path
+        if shipped.exists():
+            path = shipped
+    with open(path) as f:
         return yaml.safe_load(f)
 
 
