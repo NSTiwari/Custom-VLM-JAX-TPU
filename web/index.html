@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Build Your Own VLM on TPU</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --bg: #f5f6fa; --surface: #ffffff; --surface-2: #f8f9fc; --border: #e5e7ef; --border-strong: #d3d7e3;
+    --text: #0f172a; --text-2: #475569; --muted: #8a93a6;
+    --accent-1: #4285f4; --accent-2: #9b72cb; --accent-3: #d96570;
+    --grad: linear-gradient(135deg, var(--accent-1) 0%, var(--accent-2) 60%, var(--accent-3) 100%);
+    --focus: rgba(66, 133, 244, 0.18); --ok: #16a34a; --warn: #d97706; --err: #dc2626;
+    --v-fill: #e8f0fe; --v-edge: #4285f4; --l-fill: #f1eafa; --l-edge: #9b72cb;
+    --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -6px rgba(15, 23, 42, 0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0d13; --surface: #13161f; --surface-2: #0f1219; --border: #242a38; --border-strong: #323a4d;
+      --text: #eef1f7; --text-2: #b4bccb; --muted: #6f788b; --focus: rgba(66, 133, 244, 0.28);
+      --ok: #4ade80; --warn: #fbbf24; --err: #f87171; --v-fill: #1b2a45; --l-fill: #2a2142;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -8px rgba(0, 0, 0, 0.5);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text); -webkit-font-smoothing: antialiased;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background:
+      radial-gradient(900px 500px at 10% -10%, rgba(66, 133, 244, 0.12), transparent 60%),
+      radial-gradient(800px 500px at 100% 0%, rgba(155, 114, 203, 0.12), transparent 60%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+  .app { max-width: 1360px; margin: 0 auto; padding: 14px 20px; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+  .hidden { display: none !important; }
+
+  header { text-align: center; margin-bottom: 14px; }
+  h1 { font-size: clamp(24px, 3.4vw, 32px); line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 6px; font-weight: 700; }
+  .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tagline { font-size: 13.5px; color: var(--text-2); margin: 0 0 8px; }
+  .by { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+  .by img { height: 18px; display: block; }
+  .by strong { color: var(--text); font-weight: 600; }
+
+  /* tabs on the left, the stepper in the middle of the page */
+  .toolbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; margin-bottom: 12px; }
+  .tabs { justify-self: start; display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 3px; box-shadow: var(--shadow); }
+  .tab { padding: 7px 20px; border-radius: 9px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-2); user-select: none; }
+  .tab.active { background: var(--grad); color: #fff; }
+  @media (max-width: 820px) { .toolbar { grid-template-columns: 1fr; justify-items: center; } .tabs { justify-self: center; } }
+
+  .stepper { display: flex; align-items: center; justify-content: center; }
+  .st { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+  .st .dot {
+    width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+    border: 2px solid var(--border-strong); color: var(--muted); background: var(--surface);
+  }
+  .st .label { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .st.done .dot { border-color: var(--accent-1); color: var(--accent-1); }
+  .st.current .dot { background: var(--grad); border-color: transparent; color: #fff; }
+  .st.current .label, .st.done .label { color: var(--text); }
+  .bar { width: 36px; height: 2px; background: var(--border-strong); margin: 0 10px; }
+  .bar.done { background: var(--accent-1); }
+  @media (max-width: 640px) { .st .label { display: none; } .bar { width: 22px; margin: 0 6px; } }
+
+  .stage { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 18px 22px; box-shadow: var(--shadow); min-height: 300px; display: flex; flex-direction: column; justify-content: center; }
+  .panel { width: 100%; }
+  .panel h2 { font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 12px; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .panel-head h2 { margin: 0; }
+
+  /* step 1: the model, built from bricks */
+  .chain { display: flex; align-items: center; justify-content: center; margin: 0 0 14px; }
+  .slot {
+    width: 250px; height: 72px; flex: none; border-radius: 14px; border: 2px dashed transparent; position: relative;
+    transition: border-color .15s, background .15s, transform .15s;
+  }
+  .slot.empty { border-color: var(--border-strong); background: var(--surface-2); display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 14px; color: var(--muted); font-size: 12.5px; }
+  .chain.dragging .slot.target { border-color: var(--accent-1); background: var(--focus); }
+  .slot.drag-over { transform: scale(1.03); }
+  .brick {
+    position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 14px;
+    border-radius: 12px; border: 1.5px solid var(--edge); background: var(--fill); user-select: none;
+  }
+  .brick.v { --fill: var(--v-fill); --edge: var(--v-edge); }
+  .brick.l { --fill: var(--l-fill); --edge: var(--l-edge); }
+  .brick.proj { --fill: #9b72cb; --edge: #9b72cb; width: 150px; height: 72px; flex: none; align-items: center; text-align: center; color: #fff; }
+  .brick .name { font-weight: 700; font-size: 14px; }
+  .brick .sub { font-size: 10.5px; color: var(--text-2); font-family: 'JetBrains Mono', monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brick.proj .sub { color: rgba(255, 255, 255, 0.9); font-family: inherit; font-size: 11px; }
+  .brick .tags { display: flex; gap: 4px; margin-top: 2px; min-height: 16px; }
+  .brick.knob::after, .brick.notch::before {
+    content: ""; position: absolute; top: 50%; width: 11px; height: 22px; transform: translateY(-50%);
+    border: 1.5px solid var(--edge); border-left: none; border-radius: 0 11px 11px 0;
+  }
+  .brick.knob::after { right: -11px; background: var(--fill); z-index: 2; }
+  .brick.notch::before { left: -1.5px; background: var(--surface); z-index: 1; }
+  .brick.snap { animation: snap .28s ease-out; }
+  @keyframes snap { 0% { transform: scale(.9); } 60% { transform: scale(1.05); } 100% { transform: scale(1); } }
+  .caption-out { margin-left: 22px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .model-wide { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  .assembly { order: -1; min-width: 0; }
+  .palette { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .palette > div { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 10px; }
+  .tray-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .pieces { display: flex; flex-wrap: wrap; gap: 9px; }
+  .piece { width: 180px; height: 66px; padding: 7px 12px; cursor: grab; transition: transform .12s, box-shadow .12s; }
+  /* wide pages (set by fit() from the measured width): palette on the left, assembly on the right */
+  .app.wide .model-wide { grid-template-columns: auto 1fr; gap: 32px; align-items: center; }
+  .app.wide .assembly { order: 0; }
+  .app.wide .palette { grid-template-columns: repeat(2, 214px); gap: 18px; }
+  .app.wide .palette > div { display: block; }
+  .app.wide .tray-label { margin-bottom: 8px; }
+  .app.wide .pieces { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .app.wide .piece { width: 100%; min-width: 0; }
+  .piece:hover { transform: translateY(-2px); box-shadow: 0 8px 14px -9px rgba(15, 23, 42, .5); }
+  .piece:active { cursor: grabbing; }
+  .piece.in-use { box-shadow: 0 0 0 3px var(--focus); }
+  .piece.disabled { opacity: .4; cursor: not-allowed; }
+  .piece.disabled:hover { transform: none; box-shadow: none; }
+  .badge { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+  .badge.tested { color: var(--ok); background: rgba(22, 163, 74, 0.12); }
+  .badge.untested { color: var(--warn); background: rgba(217, 119, 6, 0.12); }
+  .badge.gated { color: var(--accent-3); background: rgba(217, 101, 112, 0.12); }
+  .status { margin-top: 12px; font-size: 13px; color: var(--text-2); min-height: 18px; }
+  .status .d { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+  .status .d.ok { background: var(--ok); } .status .d.no { background: var(--warn); }
+  @media (max-width: 800px) {
+    .chain { flex-direction: column; gap: 8px; }
+    .brick.knob::after, .brick.notch::before { display: none; }
+    .slot { width: 100%; } .brick.proj { width: 100%; height: 56px; } .caption-out { margin: 0; }
+  }
+
+  /* forms */
+  .grid { display: grid; gap: 12px 14px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .f3 { grid-template-columns: 2.2fr 0.8fr 1fr; }
+  @media (max-width: 820px) { .f3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .f3 > :first-child { grid-column: 1 / -1; } }
+  label { display: block; font-size: 12.5px; font-weight: 500; color: var(--text-2); margin: 0 0 5px 2px; }
+  input[type=text], input[type=number] {
+    width: 100%; height: 40px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--border-strong);
+    background: var(--surface-2); color: var(--text); font-size: 14px; font-family: inherit;
+  }
+  input:focus { outline: none; border-color: var(--accent-1); background: var(--surface); box-shadow: 0 0 0 4px var(--focus); }
+  .hint { font-size: 11.5px; color: var(--muted); margin: 4px 0 0 2px; }
+  .check { display: flex; align-items: center; gap: 9px; height: 40px; font-size: 13.5px; color: var(--text-2); cursor: pointer; margin: 0; }
+  .check input { width: 17px; height: 17px; accent-color: var(--accent-1); }
+  .msg { font-size: 12.5px; color: var(--text-2); line-height: 1.45; }
+  .msg.err { color: var(--err); }
+  button.small {
+    height: 30px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--surface-2);
+    color: var(--text); font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  button.small:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* step 2: dataset, with uniform sample cards */
+  .preview-head { display: flex; align-items: center; gap: 12px; margin: 14px 0 8px; }
+  .preview-head .t { font-size: 12.5px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+  .preview-head .msg { flex: 1; font-size: 12px; }
+  .samples { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 118px; gap: 10px; }
+  @media (max-width: 820px) { .samples { grid-template-columns: 1fr; } }
+  .sample { display: flex; gap: 12px; padding: 8px; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .sample img { width: 112px; height: 100%; object-fit: cover; flex: none; border-radius: 8px; background: var(--border); }
+  .cap { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+  .cap p {
+    margin: 0; font-size: 12px; line-height: 1.42; color: var(--text-2);
+    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .more { align-self: flex-start; background: none; border: none; padding: 0; color: var(--accent-1); font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .more[hidden] { display: none; }
+  .sample.open { position: absolute; left: 0; right: 0; z-index: 5; height: auto; min-height: 0; align-items: center; background: var(--surface); border-color: var(--accent-1); box-shadow: var(--shadow); padding: 10px; }
+  .sample.open img { width: 112px; height: 84px; }
+  .sample.open .cap p { display: block; -webkit-line-clamp: unset; font-size: 13px; line-height: 1.55; }
+
+  /* steps 3 and 4: side-by-side cards (named .subcard so it can't clash with the brick's .sub text) */
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; }
+  @media (max-width: 820px) { .split { grid-template-columns: 1fr; } }
+  .subcard { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .subcard h2 { margin-bottom: 14px; }
+  .subcard input[type=text], .subcard input[type=number] { background: var(--surface); }
+  .subcard .stack { display: grid; gap: 14px; }
+  dl.recap { display: grid; grid-template-columns: 110px 1fr; gap: 9px 14px; margin: 0; font-size: 13.5px; }
+  dl.recap dt { color: var(--muted); } dl.recap dd { margin: 0; color: var(--text); font-weight: 500; word-break: break-word; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button.primary, a.btn {
+    display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 20px; border-radius: 12px;
+    border: none; cursor: pointer; font-family: inherit; font-size: 14.5px; font-weight: 600; text-decoration: none;
+  }
+  button.primary { background: var(--grad); color: #fff; box-shadow: 0 6px 18px -6px rgba(66, 133, 244, .6); }
+  a.btn { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); }
+  ol.steps { margin: 0; padding-left: 20px; color: var(--text-2); font-size: 13px; line-height: 1.65; }
+  .links { font-size: 12px; color: var(--muted); }
+  .links a { color: var(--accent-1); text-decoration: none; }
+
+  /* back / next */
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; min-height: 44px; }
+  .nav .msg { flex: 1; text-align: center; }
+  button.nav-btn {
+    height: 42px; padding: 0 22px; border-radius: 12px; font-family: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  }
+  button.nav-btn.next { background: var(--grad); color: #fff; border: none; box-shadow: 0 6px 18px -6px rgba(66, 133, 244, .6); }
+  button.nav-btn[disabled] { visibility: hidden; }
+</style>
+</head>
+
+<body>
+<div class="app">
+
+  <header>
+    <h1>Build Your Own <span class="grad">VLM</span> on TPU</h1>
+    <div class="tagline">The vision encoder and language model stay frozen; you train the projector between them.</div>
+    <div class="by">Made with 🧡 by <img src="google-logo.png" alt="Google logo" onerror="this.style.display='none'"> <strong>Nitin Tiwari</strong></div>
+  </header>
+
+  <div class="toolbar">
+    <div class="tabs">
+      <div class="tab active" id="tab-train" onclick="setMode('train')">Train</div>
+      <div class="tab" id="tab-inference" onclick="setMode('inference')">Inference</div>
+    </div>
+    <div class="stepper" id="stepper"></div>
+    <div></div>
+  </div>
+
+  <div class="stage">
+
+    <!-- 1. Model -->
+    <section class="panel" id="p-model">
+      <div class="panel-head"><h2>Build your model: drag a piece into its slot, or click it</h2>
+        <button class="small" id="clear" onclick="clearBlocks()" disabled>Clear blocks</button></div>
+      <div class="model-wide">
+        <div class="palette">
+          <div><div class="tray-label">Vision encoders (frozen)</div><div class="pieces" id="vision-pieces"></div></div>
+          <div><div class="tray-label">Language models (frozen)</div><div class="pieces" id="language-pieces"></div></div>
+        </div>
+        <div class="assembly">
+          <div class="chain" id="chain">
+            <div class="slot empty" id="slot-vision" data-kind="vision" ondragenter="allowDrop(event,'vision')" ondragover="allowDrop(event,'vision')" ondragleave="leaveDrop(event)" ondrop="drop(event,'vision')"></div>
+            <div class="brick proj knob notch"><div class="name">Projector</div><div class="sub">trained on TPU</div></div>
+            <div class="slot empty" id="slot-language" data-kind="language" ondragenter="allowDrop(event,'language')" ondragover="allowDrop(event,'language')" ondragleave="leaveDrop(event)" ondrop="drop(event,'language')"></div>
+            <div class="caption-out">&rarr; caption</div>
+          </div>
+          <div class="status" id="status" style="text-align:center"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Dataset (train) -->
+    <section class="panel hidden" id="p-data">
+      <h2>Choose the dataset</h2>
+      <div class="grid f3">
+        <div><label for="dataset">Dataset (Hugging Face)</label><input type="text" id="dataset" value="clip-benchmark/wds_mscoco_captions"></div>
+        <div><label for="split">Split</label><input type="text" id="split" value="train"></div>
+        <div><label for="train_size">Training images</label><input type="number" id="train_size" value="8000" min="1"></div>
+      </div>
+      <div class="preview-head"><span class="t">Sample pairs from the dataset</span><span class="msg" id="preview-status">Loading samples...</span><button class="small" id="shuffle" onclick="renderSamples()" disabled>Shuffle</button></div>
+      <div class="samples" id="samples"></div>
+    </section>
+
+    <!-- 3. Training (train) -->
+    <section class="panel hidden" id="p-training">
+      <div class="split">
+        <div class="subcard">
+          <h2>Training settings</h2>
+          <div class="grid g2">
+            <div><label for="epochs">Epochs</label><input type="number" id="epochs" value="2" min="1"></div>
+            <div><label for="batch_size">Batch size</label><input type="number" id="batch_size" value="8" min="1"><div class="hint" id="batch-hint"></div></div>
+            <div><label for="learning_rate">Learning rate</label><input type="text" id="learning_rate" value="1e-4"></div>
+            <div><label for="warmup_steps">Warmup steps</label><input type="number" id="warmup_steps" value="50" min="0"></div>
+          </div>
+        </div>
+        <div class="subcard">
+          <h2>Hugging Face upload</h2>
+          <div class="stack">
+            <label class="check"><input type="checkbox" id="upload"> Upload the trained weights to Hugging Face</label>
+            <div id="upload-fields" class="stack">
+              <div><label for="hf_user">Hugging Face username</label><input type="text" id="hf_user" value="NSTiwari"></div>
+              <div class="hint" style="font-size:13px;margin:0">Weights repo: <b id="repo-name-train"></b></div>
+              <div><label class="check"><input type="checkbox" id="private_repo"> Make the weights repo private</label>
+                <div class="hint">Keep it public if you want the Inference tab to find it.</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Weights (inference) -->
+    <section class="panel hidden" id="p-weights">
+      <div class="split">
+        <div class="subcard">
+          <h2>Where are the weights?</h2>
+          <div class="stack">
+            <div><label for="hf_user_inf">Hugging Face username</label><input type="text" id="hf_user_inf" value="NSTiwari"></div>
+            <div class="hint" style="font-size:13px;margin:0">Weights repo: <b id="repo-name-inf"></b></div>
+          </div>
+        </div>
+        <div class="subcard">
+          <h2>What was found</h2>
+          <div class="stack">
+            <div class="status" id="weights-status" style="margin:0"></div>
+            <div class="msg" id="weights-found"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- last: Notebook -->
+    <section class="panel hidden" id="p-notebook">
+      <div class="split">
+        <div class="subcard">
+          <h2>Your notebook</h2>
+          <dl class="recap" id="recap"></dl>
+        </div>
+        <div class="subcard">
+          <h2>Use it in Colab</h2>
+          <div class="stack">
+            <div class="actions">
+              <button class="primary" id="download" onclick="download()">Download notebook</button>
+              <a class="btn" href="https://colab.research.google.com/" target="_blank" rel="noopener">Open Colab</a>
+              <span class="msg" id="msg"></span>
+            </div>
+            <ol class="steps">
+              <li>In Colab choose <b>File &rarr; Upload notebook</b> and select the file.</li>
+              <li>Set the runtime to <b>TPU</b> (Runtime &rarr; Change runtime type), then run the cells in order.</li>
+            </ol>
+            <div class="links">Code and base notebooks: <a href="https://github.com/NSTiwari/Custom-VLM-JAX-TPU" target="_blank" rel="noopener">github.com/NSTiwari/Custom-VLM-JAX-TPU</a></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="nav">
+    <button class="nav-btn" id="back" onclick="go(step - 1)">Back</button>
+    <span class="msg" id="nav-msg"></span>
+    <button class="nav-btn next" id="next" onclick="next()">Next</button>
+  </div>
+</div>
+
+<script>
+const GITHUB = "NSTiwari/Custom-VLM-JAX-TPU";
+const HF_API = "https://huggingface.co/api/models/";
+// On a local server the notebooks come from the repo folder; online they come from GitHub.
+const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+const TEMPLATE_BASE = LOCAL ? "../notebooks/" : `https://raw.githubusercontent.com/${GITHUB}/main/notebooks/`;
+
+const VISION = [
+  { id: "clip", name: "CLIP", sub: "openai/clip-vit-base-patch16" },
+  { id: "vit", name: "ViT", sub: "google/vit-base-patch16-224-in21k" },
+  { id: "beit", name: "BEiT", sub: "microsoft/beit-base-patch16-224-pt22k" },
+];
+const LANGUAGE = [
+  { id: "gpt2", name: "GPT-2", sub: "gpt2", batch: 8 },
+  { id: "opt", name: "OPT", sub: "facebook/opt-125m", batch: 8 },
+  { id: "llama", name: "TinyLlama", sub: "TinyLlama/TinyLlama-1.1B-Chat-v1.0", batch: 4 },
+  { id: "gemma", name: "Gemma", sub: "google/gemma-2b", batch: 2, gated: true },
+];
+const TESTED = new Set(["vit_gpt2"]);  // pairs that have been trained end to end
+
+const FLOWS = {
+  train: [["model", "Model"], ["data", "Dataset"], ["training", "Training"], ["notebook", "Notebook"]],
+  inference: [["model", "Model"], ["weights", "Weights"], ["notebook", "Notebook"]],
+};
+const ALL_PANELS = ["model", "data", "training", "weights", "notebook"];
+
+let mode = "train", step = 0, vision = null, language = null;  // both slots start empty
+let lastPlaced = null, dragKind = null;
+const available = {};  // pair -> true / false / undefined (unknown)
+
+const $ = (id) => document.getElementById(id);
+const pair = () => (vision && language ? `${vision}_${language}` : null);
+// the pair a piece would form with the piece in the other slot (null while that slot is empty)
+const partner = (m, kind) => (kind === "vision" ? (language ? `${m.id}_${language}` : null) : (vision ? `${vision}_${m.id}` : null));
+const hfUser = () => ((mode === "train" ? $("hf_user") : $("hf_user_inf")).value.trim());
+const repoName = () => `${hfUser() || "your-username"}/${vision || "vision"}-${language || "language"}-tpu`;
+const flow = () => FLOWS[mode];
+const USER_OK = /^[A-Za-z0-9][A-Za-z0-9\-_]*$/;
+
+// ---------- model bricks: drag a piece into its slot, or click it ----------
+function brickInner(m, kind) {
+  const p = partner(m, kind);
+  const tags = [];
+  if (m.gated) tags.push('<span class="badge gated">gated</span>');
+  if (p && mode === "train") tags.push(TESTED.has(p) ? '<span class="badge tested">tested</span>' : '<span class="badge untested">untested</span>');
+  if (p && mode === "inference" && available[p] === true) tags.push('<span class="badge tested">weights found</span>');
+  if (p && mode === "inference" && available[p] === false) tags.push('<span class="badge untested">no weights</span>');
+  return `<div class="name">${m.name}</div><div class="sub">${m.sub}</div><div class="tags">${tags.join("")}</div>`;
+}
+
+function renderBlocks() {
+  const pieces = (list, kind) => list.map((m) => {
+    const selected = (kind === "vision" ? vision : language) === m.id;
+    const p = partner(m, kind);
+    const off = mode === "inference" && p && available[p] === false;
+    return `<div class="brick piece ${kind === "vision" ? "v" : "l"} ${selected ? "in-use" : ""} ${off ? "disabled" : ""}"
+      draggable="${off ? "false" : "true"}" ondragstart="dragStart(event,'${kind}','${m.id}')"
+      onclick="${off ? "" : `pick('${kind}','${m.id}')`}">${brickInner(m, kind)}</div>`;
+  }).join("");
+  $("vision-pieces").innerHTML = pieces(VISION, "vision");
+  $("language-pieces").innerHTML = pieces(LANGUAGE, "language");
+  const v = VISION.find((x) => x.id === vision), l = LANGUAGE.find((x) => x.id === language);
+  $("slot-vision").classList.toggle("empty", !v);
+  $("slot-language").classList.toggle("empty", !l);
+  $("slot-vision").innerHTML = v
+    ? `<div class="brick v knob ${lastPlaced === "vision" ? "snap" : ""}" style="width:100%;height:100%">${brickInner(v, "vision")}</div>`
+    : "<span>Drop a vision encoder here</span>";
+  $("slot-language").innerHTML = l
+    ? `<div class="brick l notch ${lastPlaced === "language" ? "snap" : ""}" style="width:100%;height:100%">${brickInner(l, "language")}</div>`
+    : "<span>Drop a language model here</span>";
+  lastPlaced = null;
+}
+
+function clearBlocks() {
+  vision = null; language = null; lastPlaced = null;
+  render();
+}
+
+function dragStart(e, kind, id) {
+  dragKind = kind;
+  e.dataTransfer.setData("text/plain", kind + ":" + id);
+  e.dataTransfer.effectAllowed = "move";
+  $("chain").classList.add("dragging");
+  document.querySelectorAll(".slot").forEach((s) => s.classList.toggle("target", s.dataset.kind === kind));
+}
+function dragEnd() {
+  dragKind = null;
+  $("chain").classList.remove("dragging");
+  document.querySelectorAll(".slot").forEach((s) => s.classList.remove("target", "drag-over"));
+}
+function allowDrop(e, kind) { if (dragKind === kind) { e.preventDefault(); e.currentTarget.classList.add("drag-over"); } }
+function leaveDrop(e) { e.currentTarget.classList.remove("drag-over"); }
+function drop(e, kind) {
+  e.preventDefault();
+  const [k, id] = e.dataTransfer.getData("text/plain").split(":");
+  dragEnd();
+  if (k === kind) pick(kind, id);
+}
+document.addEventListener("dragend", dragEnd);
+
+function weightsStatusHtml() {
+  if (!pair()) return '<span class="d"></span>Pick a vision encoder and a language model first (step 1).';
+  const a = available[pair()];
+  return a === true ? `<span class="d ok"></span>Weights found at ${repoName()}.`
+    : a === false ? `<span class="d no"></span>No weights found at ${repoName()} yet. Train and upload this pair first.`
+    : `<span class="d"></span>Checking for weights at ${repoName()}...`;
+}
+
+function renderStatus() {
+  if (!pair()) $("status").innerHTML = '<span class="d"></span>Pick a vision encoder and a language model to continue.';
+  else $("status").innerHTML = mode === "train"
+    ? (TESTED.has(pair())
+        ? '<span class="d ok"></span>This pair has been trained end to end.'
+        : '<span class="d no"></span>This pair has not been tested end to end yet and may need changes.')
+    : weightsStatusHtml();
+  $("weights-status").innerHTML = weightsStatusHtml();
+  const found = Object.keys(available).filter((k) => available[k] === true).sort();
+  $("weights-found").textContent = Object.keys(available).length === 0 ? ""
+    : found.length ? `Pairs with weights on ${hfUser() || "this account"}: ${found.join(", ")}.` : `No trained pairs found on ${hfUser() || "this account"} yet.`;
+}
+
+// ---------- the notebook recap ----------
+function renderRecap() {
+  const rows = [["Notebook", mode === "train" ? "Train" : "Inference"], ["Model", `${(vision || "?").toUpperCase()} + ${(language || "?").toUpperCase()}`]];
+  if (mode === "train") {
+    rows.push(["Dataset", `${$("dataset").value.trim()} (${$("split").value.trim() || "train"}), ${$("train_size").value} images`]);
+    rows.push(["Training", `${$("epochs").value} epochs, batch ${$("batch_size").value}, learning rate ${$("learning_rate").value}, warmup ${$("warmup_steps").value}`]);
+    rows.push(["Upload", $("upload").checked ? `${repoName()} (${$("private_repo").checked ? "private" : "public"})` : "No"]);
+  } else {
+    rows.push(["Weights from", repoName()]);
+  }
+  $("recap").innerHTML = rows.map(() => "<dt></dt><dd></dd>").join("");
+  const dts = [...$("recap").querySelectorAll("dt")], dds = [...$("recap").querySelectorAll("dd")];
+  rows.forEach(([k, v], i) => { dts[i].textContent = k; dds[i].textContent = v; });
+}
+
+// ---------- steps ----------
+function renderStepper() {
+  $("stepper").innerHTML = flow().map(([id, label], i) => {
+    const cls = i === step ? "current" : i < step ? "done" : "";
+    return (i ? `<div class="bar ${i <= step ? "done" : ""}"></div>` : "") +
+      `<div class="st ${cls}" onclick="go(${i})"><div class="dot">${i + 1}</div><div class="label">${label}</div></div>`;
+  }).join("");
+}
+
+function render() {
+  const f = flow();
+  const current = f[step][0];
+  ALL_PANELS.forEach((id) => $("p-" + id).classList.toggle("hidden", id !== current));
+  $("tab-train").classList.toggle("active", mode === "train");
+  $("tab-inference").classList.toggle("active", mode === "inference");
+  $("back").disabled = step === 0;
+  $("next").classList.toggle("hidden", step === f.length - 1);
+  $("upload-fields").classList.toggle("hidden", !$("upload").checked);
+  $("clear").disabled = !(vision || language);
+  $("repo-name-train").textContent = repoName();
+  $("repo-name-inf").textContent = repoName();
+  const lang = LANGUAGE.find((l) => l.id === language);
+  $("batch-hint").textContent = lang ? `Suggested for ${lang.name}: ${lang.batch}` : "";
+  renderStepper();
+  renderBlocks();
+  renderStatus();
+  if (current === "notebook") renderRecap();
+  if (current === "data") updateReadMore();
+  $("nav-msg").textContent = ""; $("nav-msg").className = "msg";
+}
+
+function stepProblem(id) {
+  if (id === "model" && !(vision && language)) return "Pick a vision encoder and a language model.";
+  if (id === "data") {
+    if (!$("dataset").value.trim()) return "Enter a dataset.";
+    if (!(Number($("train_size").value) >= 1)) return "Training images must be at least 1.";
+  }
+  if (id === "training") {
+    for (const k of ["epochs", "batch_size"]) if (!(Number($(k).value) >= 1)) return "Epochs and batch size must be at least 1.";
+    if (!(Number($("learning_rate").value) > 0)) return "Enter a learning rate such as 1e-4.";
+    if ($("upload").checked && !USER_OK.test(hfUser())) return "Enter your Hugging Face username to upload.";
+  }
+  if (id === "weights" && !USER_OK.test(hfUser())) return "Enter the Hugging Face username that holds the weights.";
+  return "";
+}
+
+function next() {
+  const problem = stepProblem(flow()[step][0]);
+  if (problem) { $("nav-msg").className = "msg err"; $("nav-msg").textContent = problem; return; }
+  go(step + 1);
+}
+
+function go(i) {
+  step = Math.max(0, Math.min(flow().length - 1, i));
+  render();
+  if (flow()[step][0] === "weights") checkAll();
+}
+
+function setMode(m) {
+  mode = m; step = 0;
+  $("hf_user").value = $("hf_user_inf").value = (mode === "train" ? $("hf_user") : $("hf_user_inf")).value;
+  render();
+  if (m === "inference") checkAll();
+}
+
+function pick(kind, id) {
+  if (kind === "vision") vision = id; else language = id;
+  lastPlaced = kind;
+  if (mode === "train" && language) $("batch_size").value = LANGUAGE.find((l) => l.id === language).batch;
+  render();
+  if (mode === "inference") checkAvailability();
+}
+
+// ---------- which pairs have weights on Hugging Face (public repos only) ----------
+async function check(v, l) {
+  const key = `${v}_${l}`, user = hfUser();
+  if (!USER_OK.test(user)) return;
+  try {
+    const res = await fetch(`${HF_API}${encodeURIComponent(user)}/${v}-${l}-tpu`);
+    if (res.ok) { const info = await res.json(); available[key] = (info.siblings || []).some((s) => /checkpoint_\d+\.msgpack$/.test(s.rfilename)); }
+    else available[key] = false;
+  } catch (e) { available[key] = undefined; }
+}
+async function checkAll() {
+  for (const k of Object.keys(available)) delete available[k];
+  render();
+  await Promise.all(VISION.flatMap((v) => LANGUAGE.map((l) => check(v.id, l.id))));
+  render();
+}
+async function checkAvailability() { if (vision && language) await check(vision, language); render(); }
+
+// ---------- build the notebook: fill the form values of the base notebook ----------
+const PY = (s) => JSON.stringify(String(s));
+function settings() {
+  const user = PY(hfUser() || "your-username");
+  if (mode === "inference") return { VISION_MODEL: PY(vision), LANGUAGE_MODEL: PY(language), HF_USER: user, LOAD_FROM_HF: "True" };
+  const num = (id) => String(Number($(id).value));
+  return {
+    DATASET: PY($("dataset").value.trim()), SPLIT: PY($("split").value.trim() || "train"),
+    TRAIN_SIZE: num("train_size"), VISION_MODEL: PY(vision), LANGUAGE_MODEL: PY(language),
+    EPOCHS: num("epochs"), BATCH_SIZE: num("batch_size"), LEARNING_RATE: String(Number($("learning_rate").value)),
+    WARMUP_STEPS: num("warmup_steps"),
+    UPLOAD_TO_HF: $("upload").checked ? "True" : "False", HF_USER: user,
+    PRIVATE_REPO: $("private_repo").checked ? "True" : "False",
+  };
+}
+
+function fill(notebook, values) {
+  const seen = new Set();
+  for (const cell of notebook.cells) {
+    if (cell.cell_type !== "code") continue;
+    cell.source = cell.source.map((line) => {
+      const m = line.match(/^([A-Z_]+) = (.*?)(  #@param[^\n]*)(\n?)$/);
+      if (m && m[1] in values) { seen.add(m[1]); return `${m[1]} = ${values[m[1]]}${m[3]}${m[4]}`; }
+      return line;
+    });
+  }
+  const missing = Object.keys(values).filter((k) => !seen.has(k));
+  if (missing.length) throw new Error("The base notebook has no field for: " + missing.join(", "));
+  return notebook;
+}
+
+function validate() {
+  for (const [id] of flow()) { const p = stepProblem(id); if (p) return p; }
+  return "";
+}
+
+async function download() {
+  const msg = $("msg"); msg.className = "msg"; msg.textContent = "";
+  const problem = validate();
+  if (problem) { msg.className = "msg err"; msg.textContent = problem; return; }
+  try {
+    const res = await fetch(TEMPLATE_BASE + `${mode}.ipynb`);
+    if (!res.ok) throw new Error(`Could not load the base notebook (${res.status}).`);
+    const nb = fill(await res.json(), settings());
+    const blob = new Blob([JSON.stringify(nb, null, 1)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${mode}_${vision}_${language}.ipynb`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(a.href);
+    msg.textContent = `Downloaded ${a.download}.`;
+  } catch (e) { msg.className = "msg err"; msg.textContent = e.message; }
+}
+
+// ---------- dataset preview: a few random (image, caption) pairs from the dataset viewer API ----------
+const DS_API = "https://datasets-server.huggingface.co";
+const CAPTION_KEYS = ["caption", "captions", "text", "txt", "sentence", "sentences", "description"];  // same list as the notebook
+const SAMPLE_COUNT = 4;
+let previewRows = [], previewRun = 0;
+
+class ColumnError extends Error {}
+
+async function getJson(url) {
+  const res = await fetch(url);
+  let body = {};
+  try { body = await res.json(); } catch (e) { /* not JSON */ }
+  if (!res.ok) throw new Error(body.error || `The dataset viewer returned ${res.status}.`);
+  return body;
+}
+
+function firstCaption(v) {
+  while (Array.isArray(v)) v = v[0];
+  if (v && typeof v === "object") v = v.raw ?? v.text ?? Object.values(v)[0];
+  return String(v ?? "");
+}
+
+function renderSamples() {
+  const grid = $("samples");
+  grid.innerHTML = "";
+  const rows = previewRows.slice();
+  for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rows[i], rows[j]] = [rows[j], rows[i]]; }
+  for (const r of rows.slice(0, SAMPLE_COUNT)) {
+    const card = document.createElement("div"); card.className = "sample";
+    const img = document.createElement("img"); img.alt = "";
+    if (r.src.startsWith("https://")) img.src = r.src;
+    // some datasets keep several captions in one text field, separated by newlines: show where they split
+    let text = r.caption.trim().replace(/\n+/g, " | ");
+    if (text.length > 900) text = text.slice(0, 900) + "...";
+    const box = document.createElement("div"); box.className = "cap";
+    const p = document.createElement("p"); p.textContent = text;
+    const more = document.createElement("button"); more.className = "more"; more.textContent = "Read more..."; more.hidden = true;
+    more.onclick = () => {
+      if (!card.classList.contains("open")) {
+        const grid = card.parentElement, y = card.offsetTop;  // open in place, but keep the card inside the sample area
+        card.classList.add("open"); card.style.top = "0px";
+        card.style.top = Math.max(0, Math.min(y, grid.clientHeight - card.offsetHeight)) + "px";
+        more.textContent = "Show less";
+      } else {
+        card.classList.remove("open"); card.style.top = "";
+        more.textContent = "Read more...";
+      }
+    };
+    box.append(p, more); card.append(img, box); grid.appendChild(card);
+  }
+  updateReadMore();
+}
+
+// "Read more..." only shows for captions that are cut off. Measured whenever it can be (a hidden panel measures as zero).
+function updateReadMore() {
+  document.querySelectorAll("#samples .sample").forEach((card) => {
+    const p = card.querySelector("p"), more = card.querySelector(".more");
+    if (!p.clientHeight) return;  // panel not visible yet: measure later
+    more.hidden = !(card.classList.contains("open") || p.scrollHeight > p.clientHeight + 1);
+  });
+}
+
+async function loadPreview() {
+  const run = ++previewRun;
+  const status = $("preview-status");
+  const dataset = $("dataset").value.trim(), split = $("split").value.trim() || "train";
+  previewRows = [];
+  $("samples").innerHTML = ""; $("shuffle").disabled = true; status.className = "msg";
+  if (!dataset) { status.textContent = "Enter a dataset to see samples."; return; }
+  status.textContent = "Loading samples...";
+  try {
+    const splits = await getJson(`${DS_API}/splits?dataset=${encodeURIComponent(dataset)}`);
+    const found = (splits.splits || []).find((s) => s.split === split);
+    if (!found) throw new Error(`Split '${split}' not found. Available: ${[...new Set((splits.splits || []).map((s) => s.split))].join(", ") || "none"}.`);
+    const data = await getJson(`${DS_API}/first-rows?dataset=${encodeURIComponent(dataset)}&config=${encodeURIComponent(found.config)}&split=${encodeURIComponent(split)}`);
+    if (run !== previewRun) return;  // the fields changed while this was loading
+    const feats = data.features || [];
+    const names = feats.map((f) => f.name);
+    const imageNames = feats.filter((f) => f.type && f.type._type === "Image").map((f) => f.name);
+    const imageCol = imageNames[0];
+    const captionCol = CAPTION_KEYS.find((k) => names.includes(k));
+    const hint = " You can set the column in the notebook's configuration cell.";
+    if (!imageCol) throw new ColumnError(`Could not find an image column. The dataset's columns are: ${names.join(", ")}.` + hint);
+    if (!captionCol) throw new ColumnError(`Could not find a caption column. The dataset's columns are: ${names.join(", ")}.` + hint);
+    previewRows = (data.rows || [])
+      .map((r) => ({ src: (r.row[imageCol] || {}).src || "", caption: firstCaption(r.row[captionCol]) }))
+      .filter((r) => r.src && r.caption);
+    if (!previewRows.length) throw new Error("The first rows have no usable images and captions.");
+    status.textContent = `Random rows from the first ${previewRows.length}.`;
+    $("shuffle").disabled = false;
+    renderSamples();
+  } catch (e) {
+    if (run !== previewRun) return;
+    status.className = "msg err";
+    status.textContent = e instanceof ColumnError
+      ? e.message
+      : `No preview: ${e.message} Private, gated or unsupported datasets can't be previewed here; the notebook's preview cell can still show them.`;
+  }
+}
+["dataset", "split"].forEach((id) => $(id).addEventListener("change", loadPreview));
+
+// the two username boxes stay in sync
+$("hf_user").addEventListener("input", () => { $("hf_user_inf").value = $("hf_user").value; render(); });
+$("hf_user_inf").addEventListener("input", () => { $("hf_user").value = $("hf_user_inf").value; render(); });
+$("hf_user_inf").addEventListener("change", () => { if (mode === "inference") checkAll(); });
+$("upload").addEventListener("change", render);
+["epochs", "batch_size", "learning_rate", "warmup_steps", "train_size", "dataset", "split"].forEach((id) => $(id).addEventListener("input", () => { if (flow()[step][0] === "notebook") renderRecap(); }));
+
+// A gentle, uniform scale-up on big screens (nothing is stretched); the layout is designed for about 1360 x 650.
+function fit() {
+  const app = document.querySelector(".app");
+  const W = document.documentElement.clientWidth, H = window.innerHeight;
+  const z = CSS.supports("zoom", "1.2") ? Math.min(1.6, Math.max(1, Math.min(W / 1360, H / 680))) : 1;
+  const avail = W / z, w = Math.min(1360, avail);
+  app.classList.toggle("wide", w >= 1330);  // enough room for the side-by-side Model step
+  app.style.zoom = z;
+  app.style.width = w + "px";
+  app.style.marginLeft = (avail - w) / 2 + "px";
+  app.style.minHeight = H / z + "px";
+}
+window.addEventListener("resize", () => { fit(); updateReadMore(); });
+fit();
+
+render();
+loadPreview();
+</script>
+</body>
+</html>
