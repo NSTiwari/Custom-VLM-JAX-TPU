@@ -11,6 +11,8 @@ image -> vision encoder -> projector -> language model -> caption
           (frozen)        (trained)       (frozen)
 ```
 
+![The web app: drag a vision encoder and a language model into place, then download a ready-to-run notebook](docs/screenshot.png)
+
 ## Run it
 
 Two notebooks, one for each step. Open one in Colab, choose a TPU runtime and run the cells in order.
