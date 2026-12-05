@@ -38,8 +38,8 @@ train:
   # an 8GB v2 core may still need something smaller).
   batch_size: 8
   num_epochs: 3
-  learning_rate: 1.0e-4
-  warmup_steps: 50
+  learning_rate: 5.0e-4
+  warmup_steps: 200
   weight_decay: 0.01
   log_every: 10
   save_every: 200

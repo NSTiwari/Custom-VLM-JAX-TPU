@@ -4,7 +4,7 @@ The vision encoder and language model stay frozen; you train the projector betwe
 
 Connect a pretrained vision encoder to a pretrained language model and train the projector between them on a Google Colab TPU, in Flax/JAX.
 
-A frozen vision encoder and a frozen language model are joined by a small trainable projector (the LLaVA recipe). Only the projector is trained, on a few thousand COCO captions.
+A frozen vision encoder and a frozen language model are joined by a small trainable projector (the LLaVA recipe). Only the projector is trained, on COCO captions (about 30,000 images).
 
 ```
 image -> vision encoder -> projector -> language model -> caption
@@ -50,7 +50,7 @@ The notebook calls these. Every flag is optional and falls back to `configs/defa
 pip install -e ".[tpu]"
 python -m customvlm.train --vision clip --language gpt2 \
     --dataset clip-benchmark/wds_mscoco_captions --split train \
-    --num-examples 8000 --epochs 2 --batch-size 8 --learning-rate 1e-4
+    --num-examples 30000 --epochs 2 --batch-size 8 --learning-rate 5e-4
 python -m customvlm.generate --vision clip --language gpt2 --image your_image.jpg
 ```
 

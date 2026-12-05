@@ -257,7 +257,7 @@
       <div class="grid f3">
         <div><label for="dataset">Dataset (Hugging Face)</label><input type="text" id="dataset" value="clip-benchmark/wds_mscoco_captions"></div>
         <div><label for="split">Split</label><input type="text" id="split" value="train"></div>
-        <div><label for="train_size">Training images</label><input type="number" id="train_size" value="8000" min="1"></div>
+        <div><label for="train_size">Training images</label><input type="number" id="train_size" value="30000" min="1"></div>
       </div>
       <div class="preview-head"><span class="t">Sample pairs from the dataset</span><span class="msg" id="preview-status">Loading samples...</span><button class="small" id="shuffle" onclick="renderSamples()" disabled>Shuffle</button></div>
       <div class="samples" id="samples"></div>
@@ -271,8 +271,8 @@
           <div class="grid g2">
             <div><label for="epochs">Epochs</label><input type="number" id="epochs" value="2" min="1"></div>
             <div><label for="batch_size">Batch size</label><input type="number" id="batch_size" value="8" min="1"><div class="hint" id="batch-hint"></div></div>
-            <div><label for="learning_rate">Learning rate</label><input type="text" id="learning_rate" value="1e-4"></div>
-            <div><label for="warmup_steps">Warmup steps</label><input type="number" id="warmup_steps" value="50" min="0"></div>
+            <div><label for="learning_rate">Learning rate</label><input type="text" id="learning_rate" value="5e-4"></div>
+            <div><label for="warmup_steps">Warmup steps</label><input type="number" id="warmup_steps" value="200" min="0"></div>
           </div>
         </div>
         <div class="subcard">

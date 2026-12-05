@@ -5,6 +5,7 @@ Uses `datasets` streaming mode with `.take(N)` so only the requested number of
 examples are ever downloaded, not the full dataset.
 """
 
+import random
 from typing import Iterator
 
 import datasets
@@ -36,12 +37,20 @@ def find_fields(example: dict, image_field=None, caption_field=None) -> tuple[st
     return image_field, caption_field
 
 
-def first_caption(value) -> str:
-    while isinstance(value, (list, tuple)):
-        value = value[0]
+def all_captions(value) -> list[str]:
+    """Every caption an example holds. Some datasets (the COCO mirror) put several captions in one
+    string, one per line, and others use a list. Training on them joined together teaches the model
+    to write a list and pushes the end-of-caption token past the 64-token limit, so they are kept apart."""
+    if isinstance(value, (list, tuple)):
+        return [c for item in value for c in all_captions(item)]
     if isinstance(value, dict):
         value = value.get("raw") or value.get("text") or next(iter(value.values()))
-    return str(value)
+    return [line.strip() for line in str(value).splitlines() if line.strip()]
+
+
+def first_caption(value) -> str:
+    """The first caption of an example, for previews."""
+    return (all_captions(value) or [""])[0]
 
 
 def load_examples(data_cfg: dict) -> datasets.IterableDataset:
@@ -117,7 +126,8 @@ def iter_batches(
         image = example[image_field]
         if image.mode != "RGB":
             image = image.convert("RGB")
-        caption = first_caption(example[caption_field])
+        # One caption per image, chosen at random each pass, so over several epochs the model sees all of them.
+        caption = random.choice(all_captions(example[caption_field]) or [""])
 
         pixel_values = image_processor(images=image, return_tensors="np")["pixel_values"]
         input_ids, labels, attention_mask = build_example(
