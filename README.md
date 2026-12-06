@@ -49,9 +49,27 @@ Two details turned out to matter. COCO's `txt` field holds all five captions in 
 
 ## Results
 
-Trained with the recipe above, ViT-B/16 + TinyLlama captions held-out photos with captions grounded in the image, for example "A man standing in front of podium" for a conference talk and "A dog with a leash on its neck" for a close-up of a dog. These come from a handful of images checked by hand. There is no quantitative evaluation yet (no CIDEr, BLEU or similar on a held-out set).
+Trained with the recipe above, most of the 20 pairs name the right subject on held-out photos, but they differ in detail and some get things wrong: for the photo of a dog in the table below, `beit` + `opt` writes "A man and a woman standing in a field". The comparison is three photos checked by hand. There is no quantitative evaluation yet (no CIDEr, BLEU or similar on a held-out set).
 
-Weights for this pair: [`NSTiwari/vit-llama-tpu`](https://huggingface.co/NSTiwari/vit-llama-tpu) (the projector and its AdamW state, about 35 MB; no frozen weights).
+The weights of each pair (the projector and its AdamW state, a few tens of MB; no frozen weights) are on Hugging Face at `NSTiwari/<vision>-<language>-tpu`.
+
+### Caption comparison
+
+Three held-out photos captioned by every pair of vision encoder and language model, with the default decoding (greedy, no-repeat 3-gram, 32 tokens). These are qualitative examples, not a benchmark score. Each cell is one caption: the image is the column group, the vision encoder is the row, and the language model is named in the last row.
+
+<table>
+<tr><th>Vision</th>
+<th colspan="4"><img src="docs/benchmark/image_1.jpg" width="150"><br>image_1</th>
+<th colspan="4"><img src="docs/benchmark/image_2.jpg" width="150"><br>image_2</th>
+<th colspan="4"><img src="docs/benchmark/image_3.jpg" width="150"><br>image_3</th>
+</tr>
+<tr><td><b>SigLIP</b></td><td><sub>A plate of food is on a plate.</sub></td><td><sub>A dessert with a spoon and a fork.</sub></td><td><sub>A plate of food with a fork and knife on it.</sub></td><td><sub>A plate of food with a spoon and fork.</sub></td><td><sub>A black motorcycle parked in a field.</sub></td><td><sub>A black motorcycle parked in a field.</sub></td><td><sub>A motorcycle parked in a grassy field.</sub></td><td><sub>A black motorcycle sitting in a field of grass.</sub></td><td><sub>A dog with a pink collar and a pink bow.</sub></td><td><sub>A dog is smiling at a dog.</sub></td><td><sub>A dog with a brown and black fur coat is smiling.</sub></td><td><sub>A dog with a pink collar and a pink leash.</sub></td></tr>
+<tr><td><b>SigLIP 2</b></td><td><sub>A plate of food on a table with a spoon.</sub></td><td><sub>A plate of food on a table with a spoon.</sub></td><td><sub>A plate of food with a fork and spoon on it.</sub></td><td><sub>A plate of food with a fork and spoon.</sub></td><td><sub>A motorcycle parked in a grassy area.</sub></td><td><sub>A black motorcycle parked in a field.</sub></td><td><sub>A motorcycle parked in a grassy area.</sub></td><td><sub>A black motorcycle parked on a green lawn.</sub></td><td><sub>A dog with a pink collar and a pink bow.</sub></td><td><sub>A dog with a yellow collar is looking at a camera.</sub></td><td><sub>A dog with a pink collar and a black and white collar.</sub></td><td><sub>A dog with a collar and a pink leash.</sub></td></tr>
+<tr><td><b>ViT</b></td><td><sub>A plate of food and a plate of dessert.</sub></td><td><sub>A plate of food on a plate with a plate of white wine.</sub></td><td><sub>A plate of food with a fork and knife on it.</sub></td><td><sub>A plate of food with a fork and knife on it.</sub></td><td><sub>A black and white motorcycle with a red and white license plate.</sub></td><td><sub>A motorcycle is parked on a street.</sub></td><td><sub>A motorcycle parked on a street with a red and black color scheme.</sub></td><td><sub>A motorcycle parked in a garage with a motorcycle helmet on the floor.</sub></td><td><sub>A dog is sitting on a dog&#x27;s shoulder.</sub></td><td><sub>A dog is sitting on a table with a small dog.</sub></td><td><sub>A dog with a black and white collar on its head.</sub></td><td><sub>A dog is sitting in front of a car.</sub></td></tr>
+<tr><td><b>CLIP</b></td><td><sub>A plate of food is sitting on a table.</sub></td><td><sub>A plate of food with a fork and knife on it.</sub></td><td><sub>A plate of food with a fork and spoon on it.</sub></td><td><sub>A plate of food with a fork and a knife.</sub></td><td><sub>A motorcycle is parked in a field.</sub></td><td><sub>A motorcycle parked on a grassy field.</sub></td><td><sub>A motorcycle parked in the grass near a house.</sub></td><td><sub>A motorcycle parked in a field of grass.</sub></td><td><sub>A dog is sitting on a table.</sub></td><td><sub>A dog that is wearing a dog collar.</sub></td><td><sub>A dog wearing a red shirt and a black bow tie.</sub></td><td><sub>A dog with a red collar and a red bandana around its neck.</sub></td></tr>
+<tr><td><b>BEiT</b></td><td><sub>A plate of food is sitting on a table.</sub></td><td><sub>A dog is sitting on a chair with a bowl of food.</sub></td><td><sub>A plate of food with a knife and fork on it.</sub></td><td><sub>A plate of food with a fork and knife.</sub></td><td><sub>A motorcycle parked in a field.</sub></td><td><sub>A motorcycle is parked on a street.</sub></td><td><sub>A motorcycle parked on the side of the road.</sub></td><td><sub>A motorcycle is parked on the side of the road.</sub></td><td><sub>A dog is sitting on a chair in a room.</sub></td><td><sub>A man and a woman standing in a field.</sub></td><td><sub>A brown and white dog is sitting on a bed.</sub></td><td><sub>A dog is sitting on a bench with a leash.</sub></td></tr>
+<tr><td><b>Language</b></td><td><b><sub>GPT-2</sub></b></td><td><b><sub>OPT</sub></b></td><td><b><sub>TinyLlama</sub></b></td><td><b><sub>Gemma 2</sub></b></td><td><b><sub>GPT-2</sub></b></td><td><b><sub>OPT</sub></b></td><td><b><sub>TinyLlama</sub></b></td><td><b><sub>Gemma 2</sub></b></td><td><b><sub>GPT-2</sub></b></td><td><b><sub>OPT</sub></b></td><td><b><sub>TinyLlama</sub></b></td><td><b><sub>Gemma 2</sub></b></td></tr>
+</table>
 
 ## Supported models
 
@@ -70,23 +88,13 @@ Weights for this pair: [`NSTiwari/vit-llama-tpu`](https://huggingface.co/NSTiwar
 | `llama` | `TinyLlama/TinyLlama-1.1B-Chat-v1.0` |
 | `gemma2` | `google/gemma-2-2b` (gated) |
 
-Any vision model can be paired with any language model; the table below tracks which pairs have actually been run. `dinov2` is registered but does not work yet (its patch count does not match the image size).
+Any vision model can be paired with any language model. `dinov2` is registered but does not work yet (its patch count does not match the image size).
 
 `transformers` 4.46 has no Flax class for SigLIP, SigLIP 2 or Gemma 2, and its Flax loader cannot read sharded safetensors checkpoints (which is how Gemma ships). These three are therefore implemented in this repository as Flax modules that read the safetensors files directly (see Implementation notes).
 
 ### Tested pairs
 
-A pair counts as trained when it runs the recipe above to completion and the projector is uploaded to Hugging Face. Only `vit` + `llama` and `clip` + `gpt2` have also had their captions checked by hand on held-out photos; the other trained pairs have not been inspected yet. Pairs with `siglip`, `siglip2` or `gemma2` have not been trained.
-
-| Vision \ Language | `gpt2` | `opt` | `llama` | `gemma2` |
-|---|---|---|---|---|
-| `clip` | [trained, checked](https://huggingface.co/NSTiwari/clip-gpt2-tpu) | [trained](https://huggingface.co/NSTiwari/clip-opt-tpu) | [trained](https://huggingface.co/NSTiwari/clip-llama-tpu) | untrained |
-| `vit` | [trained](https://huggingface.co/NSTiwari/vit-gpt2-tpu) | [trained](https://huggingface.co/NSTiwari/vit-opt-tpu) | [trained, checked](https://huggingface.co/NSTiwari/vit-llama-tpu) | untrained |
-| `beit` | [trained](https://huggingface.co/NSTiwari/beit-gpt2-tpu) | [trained](https://huggingface.co/NSTiwari/beit-opt-tpu) | [trained](https://huggingface.co/NSTiwari/beit-llama-tpu) | untrained |
-| `siglip` | untrained | untrained | untrained | untrained |
-| `siglip2` | untrained | untrained | untrained | untrained |
-
-`clip` + `gpt2` is less detailed than `vit` + `llama`, which gives the most detailed captions so far.
+All 20 combinations of the five vision encoders and four language models have been trained with the recipe above and tested by captioning held-out photos. Each projector is on Hugging Face at `NSTiwari/<vision>-<language>-tpu`, for example [`NSTiwari/clip-gpt2-tpu`](https://huggingface.co/NSTiwari/clip-gpt2-tpu). The caption table under Results shows what each pair produces.
 
 ## Reproduce
 
@@ -95,7 +103,7 @@ Two Colab notebooks, each meant for a TPU runtime and run top to bottom:
 | Notebook | | |
 |---|---|---|
 | `notebooks/train.ipynb` | Train a pair; optionally upload the projector to `<user>/<vision>-<language>-tpu` | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NSTiwari/Custom-VLM-JAX-TPU/blob/main/notebooks/train.ipynb) |
-| `notebooks/inference.ipynb` | Download the projector from Hugging Face and caption your own images | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NSTiwari/Custom-VLM-JAX-TPU/blob/main/notebooks/inference.ipynb) |
+| `notebooks/inference.ipynb` | Caption your own images first with an untrained (random) projector, then with the projector downloaded from Hugging Face, to see what training adds | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NSTiwari/Custom-VLM-JAX-TPU/blob/main/notebooks/inference.ipynb) |
 
 Or from the command line (every flag falls back to `configs/default.yaml`):
 
@@ -128,7 +136,7 @@ Gemma 2 and uploads need a Hugging Face token. In Colab, add it as a secret name
 - Pretrained PyTorch weights are converted to Flax at load time (`from_pt=True`); CPU torch is used only for that.
 - `src/customvlm/language/gemma2_flax.py` is a Flax port of Gemma 2 (ported from `modeling_gemma2.py` in 4.46.0): four RMSNorms per layer with `(1 + weight)` scaling, attention-score soft-capping before the mask, final-logit soft-capping, a sliding window on even layers, grouped-query attention, tied embeddings scaled by the square root of the hidden size, and an `inputs_embeds` path. Weights are read from the safetensors shards and validated against the expected parameter shapes. Following PaliGemma, BOS is placed right after the image slots.
 - `src/customvlm/vision/siglip_flax.py` is a Flax SigLIP vision tower (pre-norm ViT, convolutional patch embedding, learned positions, no CLS token, tanh-approximate GELU). SigLIP and SigLIP 2 base-224 share this layout, so one module serves both; the attention-pooling head is not loaded, and all patch tokens are passed to the projector.
-- Both ports were checked offline against the PyTorch implementations on small random models (maximum difference around 1e-6, including the sliding-window path), and the Gemma 2 port through a full training step. They have not yet been checked against the real checkpoints; `python -m customvlm.utils.check_ports siglip|siglip2|gemma2` does that on Colab and reports whether each port matches PyTorch.
+- Both ports were checked against the PyTorch implementations, first on small random models (maximum difference around 1e-6, including the sliding-window path) and then on the real checkpoints on a TPU with `python -m customvlm.utils.check_ports siglip|siglip2|gemma2`. SigLIP and SigLIP 2 agree to a relative error of about 3e-4 in float32 (compared at full matmul precision, because a TPU otherwise runs float32 matmuls at bfloat16-like precision). Gemma 2 in bfloat16 differs by about 1.2% in the logits and picks the same next token on 96 to 100% of positions.
 - Checkpoints are written with `flax.serialization` (plain msgpack) rather than Orbax, which fails on Windows paths.
 
 ## Layout

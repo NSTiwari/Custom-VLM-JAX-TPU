@@ -1,0 +1,102 @@
+{
+ "beit_gemma2": {
+  "image_1.jpg": "A plate of food with a fork and knife.",
+  "image_2.jpg": "A motorcycle is parked on the side of the road.",
+  "image_3.jpg": "A dog is sitting on a bench with a leash."
+ },
+ "beit_gpt2": {
+  "image_1.jpg": "A plate of food is sitting on a table.",
+  "image_2.jpg": "A motorcycle parked in a field.",
+  "image_3.jpg": "A dog is sitting on a chair in a room."
+ },
+ "beit_llama": {
+  "image_1.jpg": "A plate of food with a knife and fork on it.",
+  "image_2.jpg": "A motorcycle parked on the side of the road.",
+  "image_3.jpg": "A brown and white dog is sitting on a bed."
+ },
+ "beit_opt": {
+  "image_1.jpg": "A dog is sitting on a chair with a bowl of food.",
+  "image_2.jpg": "A motorcycle is parked on a street.",
+  "image_3.jpg": "A man and a woman standing in a field."
+ },
+ "clip_gemma2": {
+  "image_1.jpg": "A plate of food with a fork and a knife.",
+  "image_2.jpg": "A motorcycle parked in a field of grass.",
+  "image_3.jpg": "A dog with a red collar and a red bandana around its neck."
+ },
+ "clip_gpt2": {
+  "image_1.jpg": "A plate of food is sitting on a table.",
+  "image_2.jpg": "A motorcycle is parked in a field.",
+  "image_3.jpg": "A dog is sitting on a table."
+ },
+ "clip_llama": {
+  "image_1.jpg": "A plate of food with a fork and spoon on it.",
+  "image_2.jpg": "A motorcycle parked in the grass near a house.",
+  "image_3.jpg": "A dog wearing a red shirt and a black bow tie."
+ },
+ "clip_opt": {
+  "image_1.jpg": "A plate of food with a fork and knife on it.",
+  "image_2.jpg": "A motorcycle parked on a grassy field.",
+  "image_3.jpg": "A dog that is wearing a dog collar."
+ },
+ "siglip2_gemma2": {
+  "image_1.jpg": "A plate of food with a fork and spoon.",
+  "image_2.jpg": "A black motorcycle parked on a green lawn.",
+  "image_3.jpg": "A dog with a collar and a pink leash."
+ },
+ "siglip2_gpt2": {
+  "image_1.jpg": "A plate of food on a table with a spoon.",
+  "image_2.jpg": "A motorcycle parked in a grassy area.",
+  "image_3.jpg": "A dog with a pink collar and a pink bow."
+ },
+ "siglip2_llama": {
+  "image_1.jpg": "A plate of food with a fork and spoon on it.",
+  "image_2.jpg": "A motorcycle parked in a grassy area.",
+  "image_3.jpg": "A dog with a pink collar and a black and white collar."
+ },
+ "siglip2_opt": {
+  "image_1.jpg": "A plate of food on a table with a spoon.",
+  "image_2.jpg": "A black motorcycle parked in a field.",
+  "image_3.jpg": "A dog with a yellow collar is looking at a camera."
+ },
+ "siglip_gemma2": {
+  "image_1.jpg": "A plate of food with a spoon and fork.",
+  "image_2.jpg": "A black motorcycle sitting in a field of grass.",
+  "image_3.jpg": "A dog with a pink collar and a pink leash."
+ },
+ "siglip_gpt2": {
+  "image_1.jpg": "A plate of food is on a plate.",
+  "image_2.jpg": "A black motorcycle parked in a field.",
+  "image_3.jpg": "A dog with a pink collar and a pink bow."
+ },
+ "siglip_llama": {
+  "image_1.jpg": "A plate of food with a fork and knife on it.",
+  "image_2.jpg": "A motorcycle parked in a grassy field.",
+  "image_3.jpg": "A dog with a brown and black fur coat is smiling."
+ },
+ "siglip_opt": {
+  "image_1.jpg": "A dessert with a spoon and a fork.",
+  "image_2.jpg": "A black motorcycle parked in a field.",
+  "image_3.jpg": "A dog is smiling at a dog."
+ },
+ "vit_gemma2": {
+  "image_1.jpg": "A plate of food with a fork and knife on it.",
+  "image_2.jpg": "A motorcycle parked in a garage with a motorcycle helmet on the floor.",
+  "image_3.jpg": "A dog is sitting in front of a car."
+ },
+ "vit_gpt2": {
+  "image_1.jpg": "A plate of food and a plate of dessert.",
+  "image_2.jpg": "A black and white motorcycle with a red and white license plate.",
+  "image_3.jpg": "A dog is sitting on a dog's shoulder."
+ },
+ "vit_llama": {
+  "image_1.jpg": "A plate of food with a fork and knife on it.",
+  "image_2.jpg": "A motorcycle parked on a street with a red and black color scheme.",
+  "image_3.jpg": "A dog with a black and white collar on its head."
+ },
+ "vit_opt": {
+  "image_1.jpg": "A plate of food on a plate with a plate of white wine.",
+  "image_2.jpg": "A motorcycle is parked on a street.",
+  "image_3.jpg": "A dog is sitting on a table with a small dog."
+ }
+}
