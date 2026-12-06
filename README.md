@@ -147,4 +147,4 @@ docs/            screenshot and the caption comparison images
 
 <img src="web/google-logo.png" alt="Google Developers" width="120">
 
-This project was built as part of the JAX on TPU Tutorial Marathon, hosted by the Google AI Developers Program team.
+This project was built as part of the JAX on TPU Tutorial Marathon, hosted by the Google AI Developers Program team. Thanks to the team for their valuable support.
