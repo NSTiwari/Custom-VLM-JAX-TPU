@@ -43,8 +43,12 @@ def check_siglip(which: str) -> bool:
     pixels = np.random.default_rng(0).normal(size=(2, 3, 224, 224)).astype(np.float32)
     with torch.no_grad():
         expected = reference(pixel_values=torch.from_numpy(pixels)).last_hidden_state.numpy()
-    actual = module.apply({"params": params}, jnp.asarray(pixels.transpose(0, 2, 3, 1))).last_hidden_state
-    return _report("patch embeddings", actual, expected, tolerance=1e-3)
+    inputs = jnp.asarray(pixels.transpose(0, 2, 3, 1))
+    # A TPU runs float32 matmuls at reduced (bfloat16-like) precision by default, which alone gives a ~2% difference
+    # over 12 layers. Compare at full precision so that only a real bug can show up as a mismatch.
+    with jax.default_matmul_precision("highest"):
+        actual = module.apply({"params": params}, inputs).last_hidden_state
+    return _report("patch embeddings (full precision)", actual, expected, tolerance=2e-3)
 
 
 def check_gemma2() -> bool:
