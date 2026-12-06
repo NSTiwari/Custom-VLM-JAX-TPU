@@ -55,7 +55,7 @@ The weights of each pair (the projector and its AdamW state, a few tens of MB; n
 
 ### Caption comparison
 
-Three held-out photos captioned by every pair of vision encoder and language model, with the default decoding (greedy, no-repeat 3-gram, 32 tokens). These are qualitative examples, not a benchmark score. Each cell is one caption: the image is the column group, the vision encoder is the row, and the language model is named in the last row. Click the table to see it at full size.
+Three held-out photos captioned by every pair of vision encoder and language model, with the default decoding (greedy, no-repeat 3-gram, 32 tokens). Each cell is one caption: the image is the column group, the vision encoder is the row, and the language model is named in the last row. Click the table to see it at full size.
 
 <a href="docs/benchmark/captions.png"><img src="docs/benchmark/captions.png" alt="Captions for three photos from every vision encoder and language model pair"></a>
 
