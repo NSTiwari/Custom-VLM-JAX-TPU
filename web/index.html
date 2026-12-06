@@ -118,8 +118,8 @@
   .app.wide .palette { grid-template-columns: repeat(2, 214px); gap: 18px; }
   .app.wide .palette > div { display: block; }
   .app.wide .tray-label { margin-bottom: 8px; }
-  .app.wide .pieces { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .app.wide .piece { width: 100%; min-width: 0; }
+  .app.wide .pieces { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .app.wide .piece { width: 100%; min-width: 0; height: 64px; padding: 5px 12px; }
   .piece:hover { transform: translateY(-2px); box-shadow: 0 8px 14px -9px rgba(15, 23, 42, .5); }
   .piece:active { cursor: grabbing; }
   .piece.in-use { box-shadow: 0 0 0 3px var(--focus); }
@@ -359,14 +359,16 @@ const VISION = [
   { id: "clip", name: "CLIP", sub: "openai/clip-vit-base-patch16" },
   { id: "vit", name: "ViT", sub: "google/vit-base-patch16-224-in21k" },
   { id: "beit", name: "BEiT", sub: "microsoft/beit-base-patch16-224-pt22k" },
+  { id: "siglip", name: "SigLIP", sub: "google/siglip-base-patch16-224" },
+  { id: "siglip2", name: "SigLIP 2", sub: "google/siglip2-base-patch16-224" },
 ];
 const LANGUAGE = [
   { id: "gpt2", name: "GPT-2", sub: "gpt2", batch: 8 },
   { id: "opt", name: "OPT", sub: "facebook/opt-125m", batch: 8 },
   { id: "llama", name: "TinyLlama", sub: "TinyLlama/TinyLlama-1.1B-Chat-v1.0", batch: 4 },
-  { id: "gemma", name: "Gemma", sub: "google/gemma-2b", batch: 2, gated: true },
+  { id: "gemma2", name: "Gemma 2", sub: "google/gemma-2-2b", batch: 2, gated: true },
 ];
-const TESTED = new Set(["vit_gpt2", "vit_llama", "clip_gpt2"]);  // pairs that have been trained end to end
+const TESTED = new Set(["clip", "vit", "beit"].flatMap((v) => ["gpt2", "opt", "llama"].map((l) => v + "_" + l)));  // pairs that have been trained end to end
 
 const FLOWS = {
   train: [["model", "Model"], ["data", "Dataset"], ["training", "Training"], ["notebook", "Notebook"]],
@@ -741,12 +743,13 @@ $("upload").addEventListener("change", render);
 function fit() {
   const app = document.querySelector(".app");
   const W = document.documentElement.clientWidth, H = window.innerHeight;
-  const z = CSS.supports("zoom", "1.2") ? Math.min(1.6, Math.max(1, Math.min(W / 1360, H / 680))) : 1;
-  const avail = W / z, w = Math.min(1360, avail);
+  // Scale up on big screens; on short windows shrink a little (never below 80%) so nothing scrolls.
+  const z = CSS.supports("zoom", "1.2") ? Math.min(1.6, Math.max(0.8, Math.min(Math.max(1, W / 1360), H / 680))) : 1;
+  const w = Math.min(1360, W / Math.max(1, z));  // layout width; a shrunk page keeps the width it had at 100%
   app.classList.toggle("wide", w >= 1330);  // enough room for the side-by-side Model step
   app.style.zoom = z;
   app.style.width = w + "px";
-  app.style.marginLeft = (avail - w) / 2 + "px";
+  app.style.marginLeft = (W / z - w) / 2 + "px";
   app.style.minHeight = H / z + "px";
 }
 window.addEventListener("resize", () => { fit(); updateReadMore(); });
