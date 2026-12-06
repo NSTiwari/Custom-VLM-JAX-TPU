@@ -4,6 +4,8 @@ The vision encoder and language model stay frozen; you train the projector betwe
 
 A LLaVA stage-1 style vision-language model in Flax/JAX. A pretrained vision encoder and a pretrained causal language model are kept frozen in bfloat16, and a small MLP projector that maps image patch embeddings into the language model's embedding space is the only trained component. Training and inference run on a single Colab TPU.
 
+![Demo: dragging a vision encoder and a language model into place, then captions from four pairs](docs/demo.gif)
+
 ```
 image (224x224)
   -> vision encoder         frozen, bf16      196 patch embeddings, dim d_v
@@ -134,14 +136,12 @@ src/customvlm/   registry, model wiring, data, training, generation
 configs/         default.yaml
 notebooks/       train.ipynb, inference.ipynb
 web/             static page that builds a configured notebook
-docs/            screenshot and the caption comparison images
+docs/            demo GIF and the caption comparison images
 ```
 
 ## Notebook builder
 
 `web/` is a static page (no backend) that fills in either notebook's configuration form: drag a vision encoder and a language model into place, set the options and download the notebook, then upload it in Colab. It previews a few image and caption pairs from the chosen dataset and checks which pairs already have weights on Hugging Face. To host it, deploy the repo on Vercel with the root directory set to `web`; to try it locally, run `python -m http.server` in the repo folder and open `http://localhost:8000/web/`.
-
-![The notebook builder: drag a vision encoder and a language model into place](docs/screenshot.png)
 
 ## Acknowledgments
 
