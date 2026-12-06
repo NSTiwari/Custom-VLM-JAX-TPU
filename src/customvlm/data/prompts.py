@@ -11,8 +11,16 @@ actual caption text.
 from customvlm.constants import IGNORE_INDEX
 
 
+def _prompt_ids(tokenizer, prompt_template):
+    ids = tokenizer(prompt_template, add_special_tokens=False)["input_ids"]
+    # Gemma expects <bos> before the text; like PaliGemma it goes right after the image slots.
+    if getattr(tokenizer, "bos_after_image", False):
+        ids = [tokenizer.bos_token_id] + ids
+    return ids
+
+
 def build_example(tokenizer, image_token_id, num_patches, prompt_template, caption, max_text_len):
-    prompt_ids = tokenizer(prompt_template, add_special_tokens=False)["input_ids"]
+    prompt_ids = _prompt_ids(tokenizer, prompt_template)
     caption_ids = tokenizer(caption.strip(), add_special_tokens=False)["input_ids"]
     eos_id = tokenizer.eos_token_id
     pad_id = tokenizer.pad_token_id
@@ -37,7 +45,7 @@ def build_generation_prefix(tokenizer, image_token_id, num_patches, prompt_templ
     (no caption yet) -- the rest of the sequence is padding to be filled in
     token-by-token by `generate.py`. Returns (input_ids, attention_mask, prompt_len).
     """
-    prompt_ids = tokenizer(prompt_template, add_special_tokens=False)["input_ids"]
+    prompt_ids = _prompt_ids(tokenizer, prompt_template)
     pad_id = tokenizer.pad_token_id
 
     prompt_len = num_patches + len(prompt_ids)

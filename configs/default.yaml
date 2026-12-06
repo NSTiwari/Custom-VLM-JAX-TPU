@@ -3,8 +3,8 @@
 # src/customvlm/registry.py to change the pluggable pair -- nothing else needs
 # to change, dims are read from the selected models' own configs.
 
-vision_encoder: vit        # one of: clip, vit, dinov2, beit
-language_decoder: gpt2     # one of: gemma, llama, gpt2, opt
+vision_encoder: vit        # one of: clip, vit, beit, siglip, siglip2 (dinov2 is registered but broken)
+language_decoder: gpt2     # one of: gemma2, llama, gpt2, opt
 
 max_text_len: 64           # max caption+prompt tokens (excluding image tokens)
 prompt_template: "Caption: "   # text prepended right after the image tokens, before the caption

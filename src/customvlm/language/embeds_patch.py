@@ -1,6 +1,6 @@
-"""Thin `inputs_embeds`-accepting subclasses of the 4 supported Flax causal LMs.
+"""Thin `inputs_embeds`-accepting subclasses of the Flax causal LMs that transformers provides.
 
-None of transformers==4.46.0's Flax causal LM modules (Gemma/Llama/GPT2/OPT)
+None of transformers==4.46.0's Flax causal LM modules (Llama/GPT2/OPT)
 accept `inputs_embeds` -- their `__call__` always does the token-embedding
 lookup itself from `input_ids` (verified by reading each `modeling_flax_*.py`
 at that pin). A LLaVA-style connector needs to splice projected image-patch
@@ -10,8 +10,7 @@ each architecture gets a small subclass here that:
   - keeps the exact same `setup()` as the original (so a pretrained `params`
     pytree loads onto it completely unchanged, no key renaming needed),
   - adds an `embed(input_ids)` method that does *only* the token-identity
-    embedding step (with each architecture's own scaling, e.g. Gemma's
-    `sqrt(hidden_size)`), so the caller can embed the text portion, splice in
+    embedding step (with each architecture's own scaling), so the caller can embed the text portion, splice in
     image embeddings, and hand the merged sequence back in as `inputs_embeds`,
   - overrides `__call__` to skip the embedding lookup entirely when
     `inputs_embeds` is already given.
@@ -34,10 +33,6 @@ from transformers.modeling_flax_outputs import (
     FlaxCausalLMOutput,
     FlaxCausalLMOutputWithCrossAttentions,
 )
-from transformers.models.gemma.modeling_flax_gemma import (
-    FlaxGemmaForCausalLMModule,
-    FlaxGemmaModule,
-)
 from transformers.models.gpt2.modeling_flax_gpt2 import (
     FlaxGPT2LMHeadModule,
     FlaxGPT2Module,
@@ -51,98 +46,6 @@ from transformers.models.opt.modeling_flax_opt import (
     FlaxOPTForCausalLMModule,
     FlaxOPTModule,
 )
-
-
-# --------------------------------------------------------------------------- #
-# Gemma
-# --------------------------------------------------------------------------- #
-class GemmaModuleWithEmbeds(FlaxGemmaModule):
-    def embed(self, input_ids):
-        embeds = self.embed_tokens(input_ids.astype("i4"))
-        return embeds * (self.config.hidden_size**0.5)
-
-    def __call__(
-        self,
-        input_ids=None,
-        inputs_embeds=None,
-        attention_mask=None,
-        position_ids=None,
-        deterministic=True,
-        output_hidden_states=False,
-        return_dict=True,
-    ):
-        if inputs_embeds is None:
-            inputs_embeds = self.embed(input_ids)
-
-        outputs = self.layers(
-            inputs_embeds,
-            position_ids=position_ids,
-            attention_mask=attention_mask,
-            deterministic=deterministic,
-            init_cache=False,
-            output_attentions=False,
-            output_hidden_states=output_hidden_states,
-            return_dict=return_dict,
-        )
-        hidden_states = self.norm(outputs[0])
-
-        if output_hidden_states:
-            all_hidden_states = outputs[1] + (hidden_states,)
-            outputs = (hidden_states, all_hidden_states) + outputs[2:]
-        else:
-            outputs = (hidden_states,) + outputs[1:]
-
-        if not return_dict:
-            return tuple(v for v in outputs if v is not None)
-        return FlaxBaseModelOutput(
-            last_hidden_state=hidden_states, hidden_states=outputs[1], attentions=None
-        )
-
-
-class GemmaForCausalLMModuleWithEmbeds(FlaxGemmaForCausalLMModule):
-    def setup(self):
-        self.model = GemmaModuleWithEmbeds(self.config, dtype=self.dtype)
-        self.lm_head = nn.Dense(
-            self.config.vocab_size,
-            use_bias=False,
-            dtype=self.dtype,
-            kernel_init=jax.nn.initializers.normal(stddev=self.config.initializer_range),
-        )
-
-    def embed_text(self, input_ids):
-        return self.model.embed(input_ids)
-
-    def __call__(
-        self,
-        input_ids=None,
-        inputs_embeds=None,
-        attention_mask=None,
-        position_ids=None,
-        deterministic=True,
-        output_hidden_states=False,
-        return_dict=True,
-    ):
-        outputs = self.model(
-            input_ids=input_ids,
-            inputs_embeds=inputs_embeds,
-            attention_mask=attention_mask,
-            position_ids=position_ids,
-            deterministic=deterministic,
-            output_hidden_states=output_hidden_states,
-            return_dict=return_dict,
-        )
-        hidden_states = outputs[0]
-        if self.config.tie_word_embeddings:
-            shared_kernel = self.model.variables["params"]["embed_tokens"]["embedding"].T
-            lm_logits = self.lm_head.apply({"params": {"kernel": shared_kernel}}, hidden_states)
-        else:
-            lm_logits = self.lm_head(hidden_states)
-
-        if not return_dict:
-            return (lm_logits,) + outputs[1:]
-        return FlaxCausalLMOutput(
-            logits=lm_logits, hidden_states=outputs.hidden_states, attentions=None
-        )
 
 
 # --------------------------------------------------------------------------- #
@@ -467,7 +370,6 @@ class OPTForCausalLMModuleWithEmbeds(FlaxOPTForCausalLMModule):
 
 
 ARCH_TO_MODULE = {
-    "gemma": GemmaForCausalLMModuleWithEmbeds,
     "llama": LlamaForCausalLMModuleWithEmbeds,
     "gpt2": GPT2LMHeadModuleWithEmbeds,
     "opt": OPTForCausalLMModuleWithEmbeds,

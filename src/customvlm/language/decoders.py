@@ -4,7 +4,8 @@ Weights are loaded through the *original* HF `FlaxXxxForCausalLM` class (so
 `from_pretrained(..., from_pt=True)` does the normal PyTorch->Flax conversion),
 then re-wrapped onto our `inputs_embeds`-accepting module from
 `embeds_patch.py`, which has the identical `setup()` and therefore accepts the
-exact same `params` pytree unchanged.
+exact same `params` pytree unchanged. Gemma 2 has no Flax class in transformers,
+so it comes from `gemma2_flax.py`, which already accepts `inputs_embeds`.
 """
 
 from dataclasses import dataclass
@@ -13,7 +14,6 @@ from typing import Any
 import jax.numpy as jnp
 from transformers import (
     AutoTokenizer,
-    FlaxGemmaForCausalLM,
     FlaxGPT2LMHeadModel,
     FlaxLlamaForCausalLM,
     FlaxOPTForCausalLM,
@@ -23,7 +23,6 @@ from customvlm.language.embeds_patch import ARCH_TO_MODULE
 from customvlm.registry import LANGUAGE_DECODERS
 
 _MODEL_CLASSES = {
-    "gemma": FlaxGemmaForCausalLM,
     "llama": FlaxLlamaForCausalLM,
     "gpt2": FlaxGPT2LMHeadModel,
     "opt": FlaxOPTForCausalLM,
@@ -64,19 +63,29 @@ def load_language_decoder(name: str, dtype: jnp.dtype = jnp.bfloat16) -> Languag
     if name not in LANGUAGE_DECODERS:
         raise ValueError(f"Unknown language decoder '{name}'. Options: {sorted(LANGUAGE_DECODERS)}")
     spec = LANGUAGE_DECODERS[name]
-    model_cls = _MODEL_CLASSES[spec.architecture]
 
     print(f"[language] loading tokenizer for {spec.checkpoint}...", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(spec.checkpoint)
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    print(f"[language] loading+converting {model_cls.__name__} from {spec.checkpoint} (from_pt=True)...", flush=True)
-    model = model_cls.from_pretrained(spec.checkpoint, from_pt=True, dtype=dtype)
-    print("[language] done loading base model.", flush=True)
+    if spec.architecture == "gemma2":
+        # No Flax Gemma 2 exists in transformers, so this repository ships its own (see gemma2_flax.py).
+        from customvlm.language.gemma2_flax import Gemma2ForCausalLM, load_gemma2
 
-    module_cls = ARCH_TO_MODULE[spec.architecture]
-    module = module_cls(config=model.config, dtype=dtype)
+        print(f"[language] loading Gemma 2 weights from {spec.checkpoint}...", flush=True)
+        config, params = load_gemma2(spec.checkpoint, dtype)
+        print("[language] done loading base model.", flush=True)
+        # Gemma expects <bos> before the text; like PaliGemma, it goes right after the image slots.
+        tokenizer.bos_after_image = True
+        module = Gemma2ForCausalLM(config=config, dtype=dtype)
+    else:
+        model_cls = _MODEL_CLASSES[spec.architecture]
+        print(f"[language] loading+converting {model_cls.__name__} from {spec.checkpoint} (from_pt=True)...", flush=True)
+        model = model_cls.from_pretrained(spec.checkpoint, from_pt=True, dtype=dtype)
+        print("[language] done loading base model.", flush=True)
+        config, params = model.config, model.params
+        module = ARCH_TO_MODULE[spec.architecture](config=config, dtype=dtype)
 
     # Any existing vocab id works as the image-slot marker: merge_image_text_embeds
     # fully overwrites the embedding at those positions, so the marker's own
@@ -86,8 +95,8 @@ def load_language_decoder(name: str, dtype: jnp.dtype = jnp.bfloat16) -> Languag
     return LanguageDecoder(
         architecture=spec.architecture,
         module=module,
-        params=model.params,
+        params=params,
         tokenizer=tokenizer,
-        hidden_size=model.config.hidden_size,
+        hidden_size=config.hidden_size,
         image_token_id=image_token_id,
     )
