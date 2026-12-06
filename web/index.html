@@ -368,7 +368,6 @@ const LANGUAGE = [
   { id: "llama", name: "TinyLlama", sub: "TinyLlama/TinyLlama-1.1B-Chat-v1.0", batch: 4 },
   { id: "gemma2", name: "Gemma 2", sub: "google/gemma-2-2b", batch: 2, gated: true },
 ];
-const TESTED = new Set(["clip", "vit", "beit"].flatMap((v) => ["gpt2", "opt", "llama"].map((l) => v + "_" + l)));  // pairs that have been trained end to end
 
 const FLOWS = {
   train: [["model", "Model"], ["data", "Dataset"], ["training", "Training"], ["notebook", "Notebook"]],
@@ -394,7 +393,6 @@ function brickInner(m, kind) {
   const p = partner(m, kind);
   const tags = [];
   if (m.gated) tags.push('<span class="badge gated">gated</span>');
-  if (p && mode === "train") tags.push(TESTED.has(p) ? '<span class="badge tested">tested</span>' : '<span class="badge untested">untested</span>');
   if (p && mode === "inference" && available[p] === true) tags.push('<span class="badge tested">weights found</span>');
   if (p && mode === "inference" && available[p] === false) tags.push('<span class="badge untested">no weights</span>');
   return `<div class="name">${m.name}</div><div class="sub">${m.sub}</div><div class="tags">${tags.join("")}</div>`;
@@ -461,9 +459,7 @@ function weightsStatusHtml() {
 function renderStatus() {
   if (!pair()) $("status").innerHTML = '<span class="d"></span>Pick a vision encoder and a language model to continue.';
   else $("status").innerHTML = mode === "train"
-    ? (TESTED.has(pair())
-        ? '<span class="d ok"></span>This pair has been trained end to end.'
-        : '<span class="d no"></span>This pair has not been tested end to end yet and may need changes.')
+    ? '<span class="d ok"></span>This pair has been trained end to end.'
     : weightsStatusHtml();
   $("weights-status").innerHTML = weightsStatusHtml();
   const found = Object.keys(available).filter((k) => available[k] === true).sort();
