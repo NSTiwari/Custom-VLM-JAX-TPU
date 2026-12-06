@@ -134,7 +134,7 @@ src/customvlm/   registry, model wiring, data, training, generation
 configs/         default.yaml
 notebooks/       train.ipynb, inference.ipynb
 web/             static page that builds a configured notebook
-docs/            screenshot
+docs/            screenshot and the caption comparison images
 ```
 
 ## Notebook builder
@@ -142,3 +142,9 @@ docs/            screenshot
 `web/` is a static page (no backend) that fills in either notebook's configuration form: drag a vision encoder and a language model into place, set the options and download the notebook, then upload it in Colab. It previews a few image and caption pairs from the chosen dataset and checks which pairs already have weights on Hugging Face. To host it, deploy the repo on Vercel with the root directory set to `web`; to try it locally, run `python -m http.server` in the repo folder and open `http://localhost:8000/web/`.
 
 ![The notebook builder: drag a vision encoder and a language model into place](docs/screenshot.png)
+
+## Acknowledgments
+
+<img src="web/google-logo.png" alt="Google Developers" width="120">
+
+This project was built as part of the JAX on TPU Tutorial Marathon, hosted by the Google AI Developers Program team.
