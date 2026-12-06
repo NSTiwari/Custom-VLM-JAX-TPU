@@ -45,9 +45,11 @@
   h1 { font-size: clamp(24px, 3.4vw, 32px); line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 6px; font-weight: 700; }
   .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .tagline { font-size: 13.5px; color: var(--text-2); text-align: center; margin: 10px 0 0; }
-  .by { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--text-2); }
-  .by img { height: 18px; display: block; }
-  .by strong { color: var(--text); font-weight: 600; }
+  .by { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; color: var(--text-2); }
+  .by img { height: 21px; display: block; }
+  .by strong { color: inherit; font-weight: 600; }
+  .by a { color: var(--text); text-decoration: none; transition: color 0.15s; }
+  .by a:hover, .by a:focus-visible { color: #1a73e8; }
 
   /* tabs on the left, the stepper in the middle of the page */
   .toolbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; margin-bottom: 12px; }
@@ -216,7 +218,7 @@
 
   <header>
     <h1>Build Your Own <span class="grad">VLM</span> on TPU</h1>
-    <div class="by">Made with 🧡 by <img src="google-logo.png" alt="Google logo" onerror="this.style.display='none'"> <strong>Nitin Tiwari</strong></div>
+    <div class="by">Made with 🧡 by <img src="google-logo.png" alt="Google logo" onerror="this.style.display='none'"> <a href="https://linkedin.com/in/tiwari-nitin" target="_blank" rel="noopener"><strong>Nitin Tiwari</strong></a></div>
   </header>
 
   <div class="main">
