@@ -143,7 +143,7 @@ docs/            screenshot and the caption comparison images
 
 ![The notebook builder: drag a vision encoder and a language model into place](docs/screenshot.png)
 
-## Acknowledgments
+## Acknowledgment
 
 <img src="web/google-logo.png" alt="Google Developers" width="120">
 
