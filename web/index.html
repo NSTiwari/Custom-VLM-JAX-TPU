@@ -305,7 +305,6 @@
           <h2>What was found</h2>
           <div class="stack">
             <div class="status" id="weights-status" style="margin:0"></div>
-            <div class="msg" id="weights-found"></div>
           </div>
         </div>
       </div>
@@ -462,9 +461,6 @@ function renderStatus() {
     ? '<span class="d ok"></span>This pair has been trained end to end.'
     : weightsStatusHtml();
   $("weights-status").innerHTML = weightsStatusHtml();
-  const found = Object.keys(available).filter((k) => available[k] === true).sort();
-  $("weights-found").textContent = Object.keys(available).length === 0 ? ""
-    : found.length ? `Pairs with weights on ${hfUser() || "this account"}: ${found.join(", ")}.` : `No trained pairs found on ${hfUser() || "this account"} yet.`;
 }
 
 // ---------- the notebook recap ----------
@@ -556,22 +552,34 @@ function pick(kind, id) {
 }
 
 // ---------- which pairs have weights on Hugging Face (public repos only) ----------
-async function check(v, l) {
+let checkRun = 0;  // bumped on every new search, so a slow answer for an old username never overwrites a newer one
+async function check(v, l, run) {
   const key = `${v}_${l}`, user = hfUser();
-  if (!USER_OK.test(user)) return;
+  if (!USER_OK.test(user)) { available[key] = false; return; }
+  let result;
   try {
     const res = await fetch(`${HF_API}${encodeURIComponent(user)}/${v}-${l}-tpu`);
-    if (res.ok) { const info = await res.json(); available[key] = (info.siblings || []).some((s) => /checkpoint_\d+\.msgpack$/.test(s.rfilename)); }
-    else available[key] = false;
-  } catch (e) { available[key] = undefined; }
+    if (res.ok) { const info = await res.json(); result = (info.siblings || []).some((s) => /checkpoint_\d+\.msgpack$/.test(s.rfilename)); }
+    else result = false;
+  } catch (e) { result = undefined; }
+  if (run === checkRun) available[key] = result;
 }
 async function checkAll() {
+  const run = ++checkRun;
   for (const k of Object.keys(available)) delete available[k];
   render();
-  await Promise.all(VISION.flatMap((v) => LANGUAGE.map((l) => check(v.id, l.id))));
-  render();
+  await Promise.all(VISION.flatMap((v) => LANGUAGE.map((l) => check(v.id, l.id, run))));
+  if (run === checkRun) render();
 }
-async function checkAvailability() { if (vision && language) await check(vision, language); render(); }
+async function checkAvailability() { if (vision && language) { await check(vision, language, checkRun); render(); } }
+let typingTimer = null;
+function searchSoon() {  // search while typing, shortly after the last keystroke
+  ++checkRun;  // drop any search still in flight for the old text
+  for (const k of Object.keys(available)) delete available[k];
+  render();
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(checkAll, 350);
+}
 
 // ---------- build the notebook: fill the form values of the base notebook ----------
 const PY = (s) => JSON.stringify(String(s));
@@ -730,8 +738,7 @@ async function loadPreview() {
 
 // the two username boxes stay in sync
 $("hf_user").addEventListener("input", () => { $("hf_user_inf").value = $("hf_user").value; render(); });
-$("hf_user_inf").addEventListener("input", () => { $("hf_user").value = $("hf_user_inf").value; render(); });
-$("hf_user_inf").addEventListener("change", () => { if (mode === "inference") checkAll(); });
+$("hf_user_inf").addEventListener("input", () => { $("hf_user").value = $("hf_user_inf").value; if (mode === "inference") searchSoon(); else render(); });
 $("upload").addEventListener("change", render);
 ["epochs", "batch_size", "learning_rate", "warmup_steps", "train_size", "dataset", "split"].forEach((id) => $(id).addEventListener("input", () => { if (flow()[step][0] === "notebook") renderRecap(); }));
 
