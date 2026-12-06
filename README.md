@@ -129,20 +129,6 @@ Gemma 2 and uploads need a Hugging Face token. In Colab, add it as a secret name
 - Both ports were checked against the PyTorch implementations, first on small random models (maximum difference around 1e-6, including the sliding-window path) and then on the real checkpoints on a TPU with `python -m customvlm.utils.check_ports siglip|siglip2|gemma2`. SigLIP and SigLIP 2 agree to a relative error of about 3e-4 in float32 (compared at full matmul precision, because a TPU otherwise runs float32 matmuls at bfloat16-like precision). Gemma 2 in bfloat16 differs by about 1.2% in the logits and picks the same next token on 96 to 100% of positions.
 - Checkpoints are written with `flax.serialization` (plain msgpack) rather than Orbax, which fails on Windows paths.
 
-## Layout
-
-```
-src/customvlm/   registry, model wiring, data, training, generation
-configs/         default.yaml
-notebooks/       train.ipynb, inference.ipynb
-web/             static page that builds a configured notebook
-docs/            demo GIF and the caption comparison images
-```
-
-## Notebook builder
-
-`web/` is a static page (no backend) that fills in either notebook's configuration form: drag a vision encoder and a language model into place, set the options and download the notebook, then upload it in Colab. It previews a few image and caption pairs from the chosen dataset and checks which pairs already have weights on Hugging Face. To host it, deploy the repo on Vercel with the root directory set to `web`; to try it locally, run `python -m http.server` in the repo folder and open `http://localhost:8000/web/`.
-
 ## Acknowledgment
 
 <img src="web/google-logo.png" alt="Google Developers" width="120">
