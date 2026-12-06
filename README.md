@@ -20,7 +20,7 @@ image (224x224)
 [ image slot x 196 ][ "Caption: " ][ caption tokens ][ EOS ][ padding ]
 ```
 
-The language model's input embeddings for the 196 image slots are overwritten with the projected patch embeddings (the `[CLS]` token is dropped). The rest of the sequence is ordinary token embeddings. Position ids are sequential across the whole sequence and attention is causal, so text tokens attend to the image and the image slots never attend to text.
+The language model's input embeddings for the 196 image slots are overwritten with the projected patch embeddings (the `[CLS]` token is dropped where the encoder has one; SigLIP has none). The rest of the sequence is ordinary token embeddings. Position ids are sequential across the whole sequence and attention is causal, so text tokens attend to the image and the image slots never attend to text.
 
 **Loss.** Token-level cross-entropy with the usual next-token shift, computed only over the caption and EOS positions. Image slots, the prompt and padding are masked out. Gradients flow back through both frozen networks to reach the projector, so memory is dominated by activations of the frozen models rather than by trainable parameters.
 
@@ -39,7 +39,7 @@ The language model's input embeddings for the 196 image slots are overwritten wi
 | Optimizer | AdamW, weight decay 0.01 |
 | Schedule | linear warmup (200 steps) then cosine decay to 0 |
 | Learning rate | 5e-4 |
-| Batch size | 8 (4 for TinyLlama, 2 to 4 for Gemma) |
+| Batch size | 8 (4 for TinyLlama, 2 for Gemma 2) |
 | Epochs | 2 |
 | Text length | 64 tokens after the image slots |
 
@@ -60,34 +60,33 @@ Weights for this pair: [`NSTiwari/vit-llama-tpu`](https://huggingface.co/NSTiwar
 | `clip` | `openai/clip-vit-base-patch16` (vision tower) |
 | `vit` | `google/vit-base-patch16-224-in21k` |
 | `beit` | `microsoft/beit-base-patch16-224-pt22k` |
+| `siglip` | `google/siglip-base-patch16-224` (vision tower) |
+| `siglip2` | `google/siglip2-base-patch16-224` (vision tower) |
 
 | Language model | Checkpoint |
 |---|---|
 | `gpt2` | `gpt2` |
 | `opt` | `facebook/opt-125m` |
 | `llama` | `TinyLlama/TinyLlama-1.1B-Chat-v1.0` |
-| `gemma` | `google/gemma-2b` (gated) |
+| `gemma2` | `google/gemma-2-2b` (gated) |
 
-Any vision model can be paired with any language model; the table below tracks which pairs have actually been run. `dinov2` is registered but does not work yet (its patch count does not match the image size), and SigLIP is not supported because `transformers` never had a Flax version of it.
+Any vision model can be paired with any language model; the table below tracks which pairs have actually been run. `dinov2` is registered but does not work yet (its patch count does not match the image size).
+
+`transformers` 4.46 has no Flax class for SigLIP, SigLIP 2 or Gemma 2, and its Flax loader cannot read sharded safetensors checkpoints (which is how Gemma ships). These three are therefore implemented in this repository as Flax modules that read the safetensors files directly (see Implementation notes).
 
 ### Tested pairs
 
-A pair counts as tested when it trains with the recipe above and its captions name the right subject on a few held-out photos. The weights column links to the trained projector on Hugging Face where it has been uploaded. The table is updated as each pair is run.
+A pair counts as trained when it runs the recipe above to completion and the projector is uploaded to Hugging Face. Only `vit` + `llama` and `clip` + `gpt2` have also had their captions checked by hand on held-out photos; the other trained pairs have not been inspected yet. Pairs with `siglip`, `siglip2` or `gemma2` have not been trained.
 
-| Vision | Language | Status | Weights | Notes |
+| Vision \ Language | `gpt2` | `opt` | `llama` | `gemma2` |
 |---|---|---|---|---|
-| `vit` | `gpt2` | tested | not uploaded yet | |
-| `vit` | `llama` | tested | [`vit-llama-tpu`](https://huggingface.co/NSTiwari/vit-llama-tpu) | most detailed captions so far |
-| `vit` | `opt` | untested | | |
-| `vit` | `gemma` | untested | | gated model |
-| `clip` | `gpt2` | tested | [`clip-gpt2-tpu`](https://huggingface.co/NSTiwari/clip-gpt2-tpu) | less detailed than `vit` + `llama` |
-| `clip` | `llama` | untested | | |
-| `clip` | `opt` | untested | | |
-| `clip` | `gemma` | untested | | gated model |
-| `beit` | `gpt2` | untested | | |
-| `beit` | `llama` | untested | | |
-| `beit` | `opt` | untested | | |
-| `beit` | `gemma` | untested | | gated model |
+| `clip` | [trained, checked](https://huggingface.co/NSTiwari/clip-gpt2-tpu) | [trained](https://huggingface.co/NSTiwari/clip-opt-tpu) | [trained](https://huggingface.co/NSTiwari/clip-llama-tpu) | untrained |
+| `vit` | [trained](https://huggingface.co/NSTiwari/vit-gpt2-tpu) | [trained](https://huggingface.co/NSTiwari/vit-opt-tpu) | [trained, checked](https://huggingface.co/NSTiwari/vit-llama-tpu) | untrained |
+| `beit` | [trained](https://huggingface.co/NSTiwari/beit-gpt2-tpu) | [trained](https://huggingface.co/NSTiwari/beit-opt-tpu) | [trained](https://huggingface.co/NSTiwari/beit-llama-tpu) | untrained |
+| `siglip` | untrained | untrained | untrained | untrained |
+| `siglip2` | untrained | untrained | untrained | untrained |
+
+`clip` + `gpt2` is less detailed than `vit` + `llama`, which gives the most detailed captions so far.
 
 ## Reproduce
 
@@ -120,13 +119,16 @@ captioner("b.jpg")
 
 Colab deletes its files when the runtime resets, so upload the weights after training. The loaded model holds the TPU, so restart the session before training again.
 
-Gemma and uploads need a Hugging Face token. In Colab, add it as a secret named `HF_TOKEN` (key icon in the sidebar, with Notebook access on). A Write-role token is needed to upload, a Read token is enough for gated downloads, and Gemma also requires accepting its license on its model page.
+Gemma 2 and uploads need a Hugging Face token. In Colab, add it as a secret named `HF_TOKEN` (key icon in the sidebar, with Notebook access on). A Write-role token is needed to upload, a Read token is enough for gated downloads, and Gemma 2 also requires accepting its license on its model page.
 
 ## Implementation notes
 
 - `transformers` is pinned to 4.46.0, the last release with the Flax model classes (version 5 dropped Flax). JAX removed `jax.core.get_opaque_trace_state` in 0.11.0, so Flax must be at least 0.12.9.
-- The Flax language models do not accept `inputs_embeds`, which the projector needs. `src/customvlm/language/embeds_patch.py` adds it with a thin subclass per architecture, reusing the original module setup so the pretrained parameters load unchanged. Gemma's embedding scale (the square root of the hidden size) is applied to token embeddings before merging.
+- The Flax language models do not accept `inputs_embeds`, which the projector needs. `src/customvlm/language/embeds_patch.py` adds it with a thin subclass per architecture, reusing the original module setup so the pretrained parameters load unchanged.
 - Pretrained PyTorch weights are converted to Flax at load time (`from_pt=True`); CPU torch is used only for that.
+- `src/customvlm/language/gemma2_flax.py` is a Flax port of Gemma 2 (ported from `modeling_gemma2.py` in 4.46.0): four RMSNorms per layer with `(1 + weight)` scaling, attention-score soft-capping before the mask, final-logit soft-capping, a sliding window on even layers, grouped-query attention, tied embeddings scaled by the square root of the hidden size, and an `inputs_embeds` path. Weights are read from the safetensors shards and validated against the expected parameter shapes. Following PaliGemma, BOS is placed right after the image slots.
+- `src/customvlm/vision/siglip_flax.py` is a Flax SigLIP vision tower (pre-norm ViT, convolutional patch embedding, learned positions, no CLS token, tanh-approximate GELU). SigLIP and SigLIP 2 base-224 share this layout, so one module serves both; the attention-pooling head is not loaded, and all patch tokens are passed to the projector.
+- Both ports were checked offline against the PyTorch implementations on small random models (maximum difference around 1e-6, including the sliding-window path), and the Gemma 2 port through a full training step. They have not yet been checked against the real checkpoints; `python -m customvlm.utils.check_ports siglip|siglip2|gemma2` does that on Colab and reports whether each port matches PyTorch.
 - Checkpoints are written with `flax.serialization` (plain msgpack) rather than Orbax, which fails on Windows paths.
 
 ## Layout
