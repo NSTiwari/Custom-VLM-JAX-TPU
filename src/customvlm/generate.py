@@ -140,15 +140,25 @@ class Captioner:
             logits_step=self._logits_step,
         )
 
+    def load_projector(self, checkpoint_dir, step=None) -> "Captioner":
+        """Replaces the projector with the trained weights in `checkpoint_dir` (the latest step unless `step` is given)."""
+        # Restore into a dummy TrainState matching what train.py saved: `tx` is a static (non-pytree) field, so only
+        # `params`/`opt_state`'s array structure needs to line up -- the schedule/hyperparams used here don't have to
+        # match what training used.
+        dummy_optimizer = build_optimizer(self.cfg["train"], num_train_steps=1)
+        dummy_state = TrainState.create(apply_fn=None, params=self.projector_params, tx=dummy_optimizer)
+        self.projector_params = restore_checkpoint(checkpoint_dir, target=dummy_state, step=step).params
+        return self
 
-def load_captioner(vision=None, language=None, checkpoint=None, step=None, config="configs/default.yaml") -> Captioner:
-    """Loads the frozen models and a trained projector once.
 
-    `checkpoint` defaults to checkpoints/{vision}_{language}.
+def load_untrained_captioner(vision=None, language=None, config="configs/default.yaml") -> Captioner:
+    """Loads the frozen models with a randomly initialised projector, as they are before any training.
+
+    Without a trained projector the language model gets noise where the image should be. Call
+    `captioner.load_projector(...)` afterwards to put the trained weights in without reloading the models.
     """
     args = argparse.Namespace(vision=vision, language=language)
     cfg = apply_overrides(load_config(config), args)
-    checkpoint_dir = checkpoint or cfg["train"]["output_dir"]
     vlm = build_vlm(
         cfg["vision_encoder"],
         cfg["language_decoder"],
@@ -156,16 +166,16 @@ def load_captioner(vision=None, language=None, checkpoint=None, step=None, confi
         resolve_dtype(cfg["dtype_frozen"]),
         projector_dtype=resolve_dtype(cfg["projector"]["dtype"]),
     )
+    return Captioner(vlm, init_projector_params(vlm, jax.random.PRNGKey(0)), cfg)
 
-    projector_params = init_projector_params(vlm, jax.random.PRNGKey(0))
-    # Restore into a dummy TrainState matching what train.py saved: `tx` is a
-    # static (non-pytree) field, so only `params`/`opt_state`'s array structure
-    # needs to line up -- the schedule/hyperparams used here don't have to
-    # match what training used.
-    dummy_optimizer = build_optimizer(cfg["train"], num_train_steps=1)
-    dummy_state = TrainState.create(apply_fn=None, params=projector_params, tx=dummy_optimizer)
-    restored_state = restore_checkpoint(checkpoint_dir, target=dummy_state, step=step)
-    return Captioner(vlm, restored_state.params, cfg)
+
+def load_captioner(vision=None, language=None, checkpoint=None, step=None, config="configs/default.yaml") -> Captioner:
+    """Loads the frozen models and a trained projector once.
+
+    `checkpoint` defaults to checkpoints/{vision}_{language}.
+    """
+    captioner = load_untrained_captioner(vision, language, config)
+    return captioner.load_projector(checkpoint or captioner.cfg["train"]["output_dir"], step)
 
 
 def main():
