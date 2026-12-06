@@ -143,7 +143,7 @@ docs/            demo GIF and the caption comparison images
 
 `web/` is a static page (no backend) that fills in either notebook's configuration form: drag a vision encoder and a language model into place, set the options and download the notebook, then upload it in Colab. It previews a few image and caption pairs from the chosen dataset and checks which pairs already have weights on Hugging Face. To host it, deploy the repo on Vercel with the root directory set to `web`; to try it locally, run `python -m http.server` in the repo folder and open `http://localhost:8000/web/`.
 
-## Acknowledgments
+## Acknowledgment
 
 <img src="web/google-logo.png" alt="Google Developers" width="120">
 
